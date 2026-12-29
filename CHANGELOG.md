@@ -17,4 +17,4 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
 [Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.1...HEAD
-[0.1.0-alpha.1]: https://github.com/csharp2a/local-first-markdown-notes/releases/tag/v0.1.0-alpha.1
+[0.1.0-alpha.1]: https://github.com/csharp2a/local-first-markdown-notes/tree/v0.1.0-alpha.1

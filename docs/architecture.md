@@ -14,8 +14,8 @@ The stack below is the approved starting baseline, not an irreversible commitmen
 
 ## Operating model
 
-- **Library:** user-selected root folder containing Markdown and original attachments. OneDrive may host a separate synced copy on each desktop and on the home server.
-- **Offline behavior:** each desktop reads, edits, and searches its own local copy without the server. Each device/server maintains a separate local index.
+- **Library:** user-selected root folder containing Markdown and original attachments. Follow Craig’s current Obsidian pattern: OneDrive syncs the same logical library to a local folder on each desktop and the home server; the phone web UI reads/writes the server’s local replica. The app does not implement sync.
+- **Offline behavior:** each desktop reads, edits, and searches its local replica without the server. Each device/server maintains a separate local index.
 - **External changes:** watch the folder and perform periodic reconciliation; filesystem notifications alone are not sufficient for sync-backed folders.
 - **Conflicts:** never silently overwrite overlapping edits. Write the competing content as a sibling conflict file and flag both versions in the app for manual resolution. Also detect and surface OneDrive-created conflict copies.
 - **Tasks/reminders:** due dates use a documented syntax in Markdown task text. The home server schedules reminders and shows in-app alerts to connected clients; no push/email in the first version.

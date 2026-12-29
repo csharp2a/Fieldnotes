@@ -16,7 +16,7 @@ Build a polished personal knowledge and document system that combines the solid,
 
 - One user-selected library/root folder.
 - Markdown files and original attachments are canonical. The app may create rebuildable indexes and caches, but these are not required for export or recovery.
-- The user handles file synchronization and backup. OneDrive is a planned location for the library, not an app-managed sync feature. Each desktop and the home server use their own synced library copy.
+- The user handles file synchronization and backup. Follow Craig’s current Obsidian pattern: OneDrive syncs one logical vault to a local folder on each desktop and the home server. Each app reads/writes its local replica; the phone web UI uses the server’s replica. Do not build app-managed cloud sync.
 - Watch for external file changes, reload changed notes, and reindex automatically; use periodic reconciliation as well as filesystem notifications.
 - Never silently overwrite conflicting edits from multiple devices; write the competing content to a sibling conflict file and flag both versions for manual resolution.
 - Note title comes from the filename. Tags live in YAML frontmatter.

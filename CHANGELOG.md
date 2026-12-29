@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- Add an MIT license for the project source and documentation.
+
 ## [0.1.0-alpha.1] - 2026-12-29
 
 ### Added

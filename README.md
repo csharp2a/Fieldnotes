@@ -13,6 +13,10 @@ A local-first note-taking system built around portable Markdown files and attach
 
 See [the product brief](docs/product-brief.md), [architecture baseline](docs/architecture.md), [local API](docs/api.md), [build and versioning](docs/building.md), [changelog](CHANGELOG.md), and [spike results](spikes/README.md). Architecture choices remain subject to the recorded validation risks.
 
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
 ## Run the desktop app
 
 Prerequisites are Rust, Node.js/pnpm, and the Tauri platform dependencies for your OS (WebKitGTK on Linux; WebView2 on Windows). From `apps/desktop`:

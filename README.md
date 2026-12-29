@@ -11,4 +11,4 @@ A polished, configurable note-taking system built around portable Markdown files
 - Provide a documented API and MCP integration; MCP should use the same supported API as other clients.
 - Prefer a polished, configurable interface with a useful landing page over a plugin-assembly experience.
 
-See [the product brief](docs/product-brief.md) and [architecture notes](docs/architecture.md). Decisions there are requirements or explicitly marked open; no implementation stack has been selected.
+See [the product brief](docs/product-brief.md), [architecture baseline](docs/architecture.md), and [spike results](spikes/README.md). Architecture choices remain subject to the recorded validation risks.

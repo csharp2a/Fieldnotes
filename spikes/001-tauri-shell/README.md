@@ -7,18 +7,22 @@
 ## Verification
 
 - `pnpm install` completed.
-- `pnpm tauri build` was started and was still compiling during initial documentation; final result will be added when the tracked build exits.
+- `pnpm tauri build` completed successfully and produced `.deb` (2.53 MiB), `.rpm` (2.53 MiB), and AppImage (80.05 MiB) bundles on this host. It also emitted a Pacman tarball/PKGBUILD.
+- The built Linux executable ran without output or immediate failure for 8 seconds; it was then stopped by the test timeout (exit 124, expected for a GUI app that remains open).
 
-## Verdict: PENDING
+## Verdict: PARTIAL
 
 ### What worked
 - The official scaffold was created and dependencies installed.
+- Linux release build and package generation succeeded using the host’s WebKitGTK 4.1.
+- The compiled app remained running for the 8-second launch check.
 
 ### What didn't
-- Build result is not yet recorded.
+- Windows packaging and actual interaction testing were not performed.
+- Tray and global-shortcut plugins were not integrated in this minimal scaffold.
 
 ### Surprises
 - The host has the required WebKitGTK development package; this reduces Linux setup risk on Craig’s Mint system.
 
 ### Recommendation for the real build
-- Await the release build result. Separately verify tray/global-shortcut permissions and Windows packaging before calling the platform slice validated.
+- Keep Tauri 2 as the baseline. Add the tray/global-shortcut plugin in the real desktop shell and test the Windows installer on Windows/CI; do not infer cross-platform success from the Linux build.

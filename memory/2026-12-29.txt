@@ -1,0 +1,53 @@
+# Session Notes - 2026-12-29
+- **Date:** 2026-12-29
+- **Session ID:** Not exposed in chat context
+- **Agent:** Hermes Agent
+- **Purpose:** Define architecture baseline and validate key local-first Markdown app risks.
+
+## Decisions
+
+### Decision 1
+- **What:** Use Tauri 2 + React/TypeScript + Rust core/API + SQLite FTS5 + Tesseract as the architecture baseline.
+- **Why:** Cross-platform desktop, shared responsive web UI, offline local indexing, and local OCR align with requirements.
+- **How:** Keep the stack provisional until Linux/Windows packaging and OCR spikes are assessed.
+- **Impact:** Spike results inform production architecture; spike code is not production code.
+
+### Decision 2
+- **What:** Treat Markdown and attachments as canonical, with OneDrive as a possible future library location.
+- **Why:** Craig wants control of files and will handle sync/backup.
+- **How:** Each desktop and server use their own OneDrive-synced library copy and local index; preserve conflicts in sibling files.
+- **Impact:** App-managed cloud sync and database-only content are excluded.
+
+### Decision 3
+- **What:** Use a versioned HTTP API as the core boundary; MCP is a separate local stdio adapter.
+- **Why:** Keep automation protocol independent from core note operations.
+- **How:** Desktop API binds loopback; home-server API uses LAN/VPN plus login.
+- **Impact:** UI, external tools, and MCP can use the same note operations.
+
+## Changes
+
+### File Changes
+- **Created:** `README.md`, `.gitignore`, `docs/product-brief.md`, `docs/architecture.md`, `spikes/README.md`, `spikes/001-tauri-shell/README.md`, `spikes/002-core-api-search/README.md`, `spikes/002-core-api-search/Cargo.toml`, `spikes/002-core-api-search/src/main.rs`, `spikes/003-ocr-pipeline/README.md`, `spikes/003-ocr-pipeline/ocr_probe.py`, `memory/2026-12-29.txt`
+- **Modified:** Product and architecture docs; Tauri scaffold README
+- **Deleted:** None
+
+### Configuration Changes
+- None.
+
+## Notes & Context
+
+### Important Context
+- Initial platforms: Linux and Windows desktop; responsive phone web UI over LAN/VPN.
+- Offline desktop use; home server for phone web access; local username/password.
+- GFM-compatible Markdown plus Mermaid fences; documented API and MCP from day one.
+- OCR-backed search, web clipping, polished search, and a useful landing page are core goals.
+
+### Action Items
+- Finish the tracked Tauri build and record its verdict.
+- Windows packaging and representative OCR-quality tests remain unverified.
+- Initialize and push the project to a new private GitHub repository.
+
+### Technical Details
+- Core/API/search spike: `cargo test --all-targets` passed 3 tests.
+- OCR spike: local English image OCR, scanned-PDF OCR, and native PDF-text extraction exercised; scanned sample had one-character OCR error.
+- Tauri release build was still running at time of note update.

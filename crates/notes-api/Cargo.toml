@@ -8,6 +8,7 @@ axum = "0.8"
 notes-core = { path = "../notes-core" }
 rusqlite = { version = "0.38", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tower-http = { version = "0.6", features = ["cors"] }
 

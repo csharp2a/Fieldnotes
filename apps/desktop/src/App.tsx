@@ -7,6 +7,57 @@ type NoteRef = { path: string };
 type Note = { path: string; content: string };
 type SearchHit = { path: string; title: string; snippet: string };
 type Library = { open: boolean; root: string | null };
+type FolderNode = { path: string; name: string; folders: FolderNode[]; notes: NoteRef[] };
+
+function buildFolderTree(notes: NoteRef[]): FolderNode {
+  const root: FolderNode = { path: "", name: "", folders: [], notes: [] };
+  for (const note of notes) {
+    const parts = note.path.split("/").filter(Boolean);
+    let parent = root;
+    for (const name of parts.slice(0, -1)) {
+      const path = parent.path ? `${parent.path}/${name}` : name;
+      let folder = parent.folders.find((item) => item.path === path);
+      if (!folder) {
+        folder = { path, name, folders: [], notes: [] };
+        parent.folders.push(folder);
+      }
+      parent = folder;
+    }
+    parent.notes.push(note);
+  }
+  const sort = (folder: FolderNode) => {
+    folder.folders.sort((a, b) => a.name.localeCompare(b.name));
+    folder.notes.sort((a, b) => a.path.localeCompare(b.path));
+    folder.folders.forEach(sort);
+  };
+  sort(root);
+  return root;
+}
+
+function countNotes(folder: FolderNode): number {
+  return folder.notes.length + folder.folders.reduce((total, child) => total + countNotes(child), 0);
+}
+
+function NoteRow({ note, activePath, depth = 0, onOpen }: { note: NoteRef; activePath: string | undefined; depth?: number; onOpen: (path: string) => void }) {
+  const name = note.path.split("/").pop()?.replace(/\.md$/i, "");
+  const parent = note.path.includes("/") ? note.path.split("/").slice(0, -1).join(" / ") : "Markdown note";
+  return <button className={`note-row tree-note ${activePath === note.path ? "active" : ""}`} style={{ paddingLeft: 11 + depth * 14 }} onClick={() => onOpen(note.path)}>
+    <span className="note-icon">▤</span><span className="note-row-copy"><strong>{name}</strong><small>{parent}</small></span>
+  </button>;
+}
+
+function FolderBranch({ folder, depth, expanded, activePath, toggle, onOpen }: { folder: FolderNode; depth: number; expanded: Set<string>; activePath: string | undefined; toggle: (path: string) => void; onOpen: (path: string) => void }) {
+  const isExpanded = expanded.has(folder.path);
+  return <div className="folder-branch">
+    <button className="folder-row" style={{ paddingLeft: 10 + depth * 14 }} aria-expanded={isExpanded} onClick={() => toggle(folder.path)}>
+      <span className="folder-caret">{isExpanded ? "▾" : "▸"}</span><span className="folder-icon">▰</span><span className="folder-name">{folder.name}</span><small className="folder-count">{countNotes(folder)}</small>
+    </button>
+    {isExpanded && <div className="folder-children">
+      {folder.folders.map((child) => <FolderBranch key={child.path} folder={child} depth={depth + 1} expanded={expanded} activePath={activePath} toggle={toggle} onOpen={onOpen} />)}
+      {folder.notes.map((note) => <NoteRow key={note.path} note={note} activePath={activePath} depth={depth + 1} onOpen={onOpen} />)}
+    </div>}
+  </div>;
+}
 
 const api = async <T,>(url: string, init?: RequestInit): Promise<T> => {
   const response = await fetch(`${window.__NOTES_API__}${url}`, {
@@ -63,6 +114,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [recentPaths, setRecentPaths] = useState<string[]>([]);
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [preview, setPreview] = useState(true);
   const dirty = active !== null && draft !== active.content;
 
@@ -152,7 +204,12 @@ function App() {
   });
 
   const title = useMemo(() => active?.path.split(/[\\/]/).pop()?.replace(/\.md$/i, "") ?? "Your workspace", [active]);
-  const visibleNotes = hits?.map(({ path }) => ({ path })) ?? notes;
+  const toggleFolder = (path: string) => setExpandedFolders((current) => {
+    const next = new Set(current);
+    if (next.has(path)) next.delete(path); else next.add(path);
+    return next;
+  });
+  const folderTree = useMemo(() => buildFolderTree(notes), [notes]);
   const recentNotes = recentPaths.map((path) => notes.find((note) => note.path === path)).filter((note): note is NoteRef => !!note);
   const dashboardNotes = recentNotes.length ? recentNotes : notes.slice(0, 4);
 
@@ -170,12 +227,14 @@ function App() {
         <button className="icon-button" title="Open a library" onClick={openLibrary}>＋</button>
       </header>
       <label className="search-box"><span>⌕</span><input className="search-input" value={query} onChange={(e) => void search(e.target.value)} placeholder="Search your notes"/><kbd>Ctrl K</kbd></label>
-      <div className="section-heading"><span>{hits ? "SEARCH RESULTS" : "YOUR NOTES"}</span><span>{visibleNotes.length}</span></div>
+      <div className="section-heading"><span>{hits ? "SEARCH RESULTS" : "YOUR NOTES"}</span><span>{hits?.length ?? notes.length}</span></div>
       <nav className="note-list" aria-label="Notes">
-        {visibleNotes.map((note) => <button key={note.path} className={`note-row ${active?.path === note.path ? "active" : ""}`} onClick={() => void openNote(note.path)}>
-          <span className="note-icon">▤</span><span className="note-row-copy"><strong>{note.path.split(/[\\/]/).pop()?.replace(/\.md$/i, "")}</strong><small>{note.path.includes("/") ? note.path.split(/[\\/]/).slice(0, -1).join(" / ") : "Markdown note"}</small></span>
-        </button>)}
-        {library.open && visibleNotes.length === 0 && <div className="empty-list">{hits ? "No matching notes." : "No Markdown notes yet."}</div>}
+        {hits ? hits.map(({ path }) => <NoteRow key={path} note={{ path }} activePath={active?.path} onOpen={(notePath) => void openNote(notePath)} />) : <>
+          {folderTree.notes.map((note) => <NoteRow key={note.path} note={note} activePath={active?.path} onOpen={(notePath) => void openNote(notePath)} />)}
+          {folderTree.folders.map((folder) => <FolderBranch key={folder.path} folder={folder} depth={0} expanded={expandedFolders} activePath={active?.path} toggle={toggleFolder} onOpen={(notePath) => void openNote(notePath)} />)}
+        </>}
+        {library.open && notes.length === 0 && <div className="empty-list">No Markdown notes yet.</div>}
+        {hits && hits.length === 0 && <div className="empty-list">No matching notes.</div>}
       </nav>
       <footer className="library-footer"><span className="status-dot" />{library.root ? <span className="library-root" title={library.root}>{library.root.split(/[\\/]/).pop()}</span> : <span>No library open</span>}<button onClick={openLibrary}>Change</button></footer>
     </section>

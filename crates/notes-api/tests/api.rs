@@ -104,6 +104,51 @@ async fn opening_a_nested_library_lists_only_notes_below_that_root() {
 }
 
 #[tokio::test]
+async fn selected_library_is_restored_when_api_state_restarts() {
+    let temp = tempfile::tempdir().unwrap();
+    let library = temp.path().join("library");
+    fs::create_dir_all(library.join("Projects/Radio")).unwrap();
+    fs::write(
+        library.join("Projects/Radio/Field day.md"),
+        "portable setup",
+    )
+    .unwrap();
+    let index_path = temp.path().join("state/index.sqlite3");
+    let app = router(ApiState::new(index_path.clone()));
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"path": library}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let restarted = router(ApiState::new(index_path));
+    let response = restarted
+        .oneshot(
+            Request::builder()
+                .uri("/api/notes")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let notes: Vec<Value> =
+        serde_json::from_slice(&to_bytes(response.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(
+        notes,
+        [serde_json::json!({"path": "Projects/Radio/Field day.md"})]
+    );
+}
+
+#[tokio::test]
 async fn api_preserves_conflicting_edit_and_returns_409() {
     let temp = tempfile::tempdir().unwrap();
     let library = temp.path().join("library");

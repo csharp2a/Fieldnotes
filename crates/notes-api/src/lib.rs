@@ -78,11 +78,38 @@ struct ApiError {
 
 impl ApiState {
     pub fn new(index_path: PathBuf) -> Self {
+        let active = load_saved_library(&index_path);
         Self {
             index_path: Arc::new(index_path),
-            active: Arc::new(RwLock::new(None)),
+            active: Arc::new(RwLock::new(active)),
         }
     }
+}
+
+fn saved_library_path(index_path: &std::path::Path) -> PathBuf {
+    index_path.with_file_name("library-path")
+}
+
+fn load_saved_library(index_path: &PathBuf) -> Option<Arc<ActiveLibrary>> {
+    let saved = std::fs::read(saved_library_path(index_path)).ok()?;
+    let saved_root: PathBuf = serde_json::from_slice(&saved).ok()?;
+    let root = std::fs::canonicalize(saved_root).ok()?;
+    if !root.is_dir() {
+        return None;
+    }
+    let vault = Vault::open(&root, index_path).ok()?;
+    Some(Arc::new(ActiveLibrary { root, vault }))
+}
+
+fn save_library_root(
+    index_path: &PathBuf,
+    root: &PathBuf,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let path = saved_library_path(index_path);
+    let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    std::fs::write(path, serde_json::to_vec(root)?)?;
+    Ok(())
 }
 
 pub fn router(state: ApiState) -> Router {
@@ -139,6 +166,9 @@ async fn open_library(
         Ok(vault) => vault,
         Err(err) => return internal_error(&format!("cannot initialize library index: {err}")),
     };
+    if let Err(err) = save_library_root(&state.index_path, &root) {
+        return internal_error(&format!("cannot save library selection: {err}"));
+    }
     match state.active.write() {
         Ok(mut active) => {
             *active = Some(Arc::new(ActiveLibrary {

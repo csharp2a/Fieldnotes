@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). This project is alpha software; interfaces and stored behavior may change before a stable release.
+
+## [Unreleased]
+
+## [0.1.0-alpha.1] - 2026-12-29
+
+### Added
+- Add a local-first Tauri desktop app for Markdown files, with a folder-aware library and remembered library selection.
+- Add GFM preview, Mermaid diagrams, local full-text search, and conflict-preserving note saves.
+- Add a loopback HTTP API with documentation.
+- Add GitHub Actions builds for Linux Debian/AppImage packages and the Windows x64 MSI.
+
+### Known limitations
+- No OCR, web clipping, phone web service, or MCP adapter yet.
+- Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
+
+[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.1...HEAD
+[0.1.0-alpha.1]: https://github.com/csharp2a/local-first-markdown-notes/releases/tag/v0.1.0-alpha.1

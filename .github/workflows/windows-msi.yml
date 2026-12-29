@@ -7,6 +7,7 @@ on:
     paths:
       - "apps/desktop/**"
       - "crates/**"
+      - "Cargo.lock"
       - ".github/workflows/windows-msi.yml"
 
 permissions:

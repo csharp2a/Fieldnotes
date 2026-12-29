@@ -1,6 +1,6 @@
 # Architecture baseline
 
-The baseline has been exercised in the first desktop vertical slice. The implementation currently includes Linux desktop packaging, a Tauri UI, local note file operations, FTS5 search, GFM preview with Mermaid, and a loopback API. Windows packaging and the home-server/phone service are still unverified and unimplemented respectively; OCR and clipping remain future work.
+The baseline is now exercised in the Linux desktop slice, with a GitHub Actions Windows MSI workflow and Linux Debian/AppImage workflow. The selected-library and folder-tree paths are implemented; the current alpha’s Windows MSI and Linux packages are being built by GitHub Actions. The home-server/phone service, OCR, clipping, and MCP remain unimplemented.
 
 ## Proposed stack
 

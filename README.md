@@ -24,4 +24,4 @@ pnpm tauri dev
 
 Open a folder containing Markdown files. Notes are edited in place; the SQLite search index is stored in the platform application-data directory, not in the library. Use `Ctrl+K` to focus search and `Ctrl+S` to save. GFM tables/task lists and Mermaid code fences render in the preview.
 
-Build Linux packages with `pnpm tauri build` from `apps/desktop`. This slice is not yet a LAN server, has no OCR or web clipper, and is not yet distributed as a Windows installer.
+Build Linux packages with `pnpm tauri build` from `apps/desktop`. Build the Windows x64 MSI through the private repository’s **Build Windows MSI** GitHub Actions workflow; its installer artifact is retained for 14 days. The app is not yet a LAN server and still has no OCR or web clipper.

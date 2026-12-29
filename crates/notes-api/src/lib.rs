@@ -1,0 +1,302 @@
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::{HeaderValue, Method, StatusCode, header::CONTENT_TYPE},
+    response::IntoResponse,
+    routing::{get, post},
+};
+use notes_core::{SaveOutcome, Vault};
+use serde::{Deserialize, Serialize};
+use std::{
+    error::Error,
+    path::PathBuf,
+    sync::{Arc, RwLock},
+};
+use tower_http::cors::CorsLayer;
+
+#[derive(Clone)]
+pub struct ApiState {
+    index_path: Arc<PathBuf>,
+    active: Arc<RwLock<Option<Arc<ActiveLibrary>>>>,
+}
+
+struct ActiveLibrary {
+    root: PathBuf,
+    vault: Vault,
+}
+
+#[derive(Deserialize)]
+struct OpenLibraryRequest {
+    path: PathBuf,
+}
+
+#[derive(Serialize)]
+struct LibraryStatus {
+    open: bool,
+    root: Option<PathBuf>,
+}
+
+#[derive(Serialize)]
+struct NoteSummary {
+    path: String,
+}
+
+#[derive(Serialize)]
+struct Note {
+    path: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
+struct SaveRequest {
+    expected_content: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+}
+
+#[derive(Serialize)]
+struct SearchResponseHit {
+    path: String,
+    title: String,
+    snippet: String,
+}
+
+#[derive(Serialize)]
+struct ConflictResponse {
+    error: &'static str,
+    conflict_file: String,
+}
+
+#[derive(Serialize)]
+struct ApiError {
+    error: String,
+}
+
+impl ApiState {
+    pub fn new(index_path: PathBuf) -> Self {
+        Self {
+            index_path: Arc::new(index_path),
+            active: Arc::new(RwLock::new(None)),
+        }
+    }
+}
+
+pub fn router(state: ApiState) -> Router {
+    Router::new()
+        .route("/api/health", get(|| async { "ok" }))
+        .route("/api/library", get(library_status))
+        .route("/api/library/open", post(open_library))
+        .route("/api/notes", get(list_notes))
+        .route("/api/notes/{*path}", get(read_note).put(save_note))
+        .route("/api/search", get(search_notes))
+        .layer(
+            CorsLayer::new()
+                .allow_origin([
+                    HeaderValue::from_static("tauri://localhost"),
+                    HeaderValue::from_static("http://tauri.localhost"),
+                    HeaderValue::from_static("https://tauri.localhost"),
+                    HeaderValue::from_static("http://localhost:1420"),
+                    HeaderValue::from_static("http://127.0.0.1:1420"),
+                ])
+                .allow_methods([Method::GET, Method::POST, Method::PUT])
+                .allow_headers([CONTENT_TYPE]),
+        )
+        .with_state(state)
+}
+
+async fn library_status(State(state): State<ApiState>) -> impl IntoResponse {
+    match state.active.read() {
+        Ok(active) => match active.as_ref() {
+            Some(library) => Json(LibraryStatus {
+                open: true,
+                root: Some(library.root.clone()),
+            })
+            .into_response(),
+            None => Json(LibraryStatus {
+                open: false,
+                root: None,
+            })
+            .into_response(),
+        },
+        Err(_) => internal_error("library state lock failed"),
+    }
+}
+
+async fn open_library(
+    State(state): State<ApiState>,
+    Json(request): Json<OpenLibraryRequest>,
+) -> impl IntoResponse {
+    let root = match std::fs::canonicalize(&request.path) {
+        Ok(root) if root.is_dir() => root,
+        Ok(_) => return bad_request("library path is not a directory"),
+        Err(err) => return bad_request(&format!("cannot open library: {err}")),
+    };
+    let vault = match Vault::open(&root, state.index_path.as_path()) {
+        Ok(vault) => vault,
+        Err(err) => return internal_error(&format!("cannot initialize library index: {err}")),
+    };
+    match state.active.write() {
+        Ok(mut active) => {
+            *active = Some(Arc::new(ActiveLibrary {
+                root: root.clone(),
+                vault,
+            }));
+            Json(LibraryStatus {
+                open: true,
+                root: Some(root),
+            })
+            .into_response()
+        }
+        Err(_) => internal_error("library state lock failed"),
+    }
+}
+
+async fn list_notes(State(state): State<ApiState>) -> impl IntoResponse {
+    let Some(library) = active_library(&state) else {
+        return not_found("no library is open");
+    };
+    match library.vault.list_notes() {
+        Ok(notes) => Json(
+            notes
+                .into_iter()
+                .map(|path| NoteSummary { path })
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        Err(err) => internal_error(&format!("cannot list notes: {err}")),
+    }
+}
+
+async fn read_note(State(state): State<ApiState>, Path(path): Path<String>) -> impl IntoResponse {
+    let Some(library) = active_library(&state) else {
+        return not_found("no library is open");
+    };
+    match library.vault.read_note(&path) {
+        Ok(content) => Json(Note { path, content }).into_response(),
+        Err(err) if is_not_found(&*err) => not_found("note not found"),
+        Err(err) if is_bad_path(&*err) => bad_request(&err.to_string()),
+        Err(err) => internal_error(&format!("cannot read note: {err}")),
+    }
+}
+
+async fn save_note(
+    State(state): State<ApiState>,
+    Path(path): Path<String>,
+    Json(request): Json<SaveRequest>,
+) -> impl IntoResponse {
+    let Some(library) = active_library(&state) else {
+        return not_found("no library is open");
+    };
+    match library
+        .vault
+        .save_note(&path, &request.expected_content, &request.content)
+    {
+        Ok(SaveOutcome::Saved) => StatusCode::NO_CONTENT.into_response(),
+        Ok(SaveOutcome::Conflict { path }) => (
+            StatusCode::CONFLICT,
+            Json(ConflictResponse {
+                error: "note changed; competing content was preserved",
+                conflict_file: path,
+            }),
+        )
+            .into_response(),
+        Err(err) if is_bad_path(&*err) => bad_request(&err.to_string()),
+        Err(err) => internal_error(&format!("cannot save note: {err}")),
+    }
+}
+
+async fn search_notes(
+    State(state): State<ApiState>,
+    Query(query): Query<SearchQuery>,
+) -> impl IntoResponse {
+    let Some(library) = active_library(&state) else {
+        return not_found("no library is open");
+    };
+    match library.vault.search(&query.q) {
+        Ok(hits) => Json(
+            hits.into_iter()
+                .map(|hit| SearchResponseHit {
+                    path: hit.path,
+                    title: hit.title,
+                    snippet: hit.snippet,
+                })
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        Err(err) if is_bad_query(&*err) => bad_request(&format!("invalid search query: {err}")),
+        Err(err) => internal_error(&format!("search failed: {err}")),
+    }
+}
+
+fn active_library(state: &ApiState) -> Option<Arc<ActiveLibrary>> {
+    state.active.read().ok()?.as_ref().cloned()
+}
+
+fn is_not_found(err: &(dyn Error + 'static)) -> bool {
+    err.downcast_ref::<std::io::Error>()
+        .is_some_and(|io_err| io_err.kind() == std::io::ErrorKind::NotFound)
+}
+
+fn is_bad_path(err: &(dyn Error + 'static)) -> bool {
+    err.downcast_ref::<std::io::Error>().is_some_and(|io_err| {
+        matches!(
+            io_err.kind(),
+            std::io::ErrorKind::InvalidInput | std::io::ErrorKind::PermissionDenied
+        )
+    })
+}
+
+fn is_bad_query(err: &(dyn Error + 'static)) -> bool {
+    err.downcast_ref::<rusqlite::Error>().is_some_and(|db_err| {
+        matches!(
+            db_err,
+            rusqlite::Error::SqliteFailure(_, Some(message)) if message.contains("fts5")
+        )
+    })
+}
+
+fn bad_request(message: &str) -> axum::response::Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(ApiError {
+            error: message.into(),
+        }),
+    )
+        .into_response()
+}
+
+fn not_found(message: &str) -> axum::response::Response {
+    (
+        StatusCode::NOT_FOUND,
+        Json(ApiError {
+            error: message.into(),
+        }),
+    )
+        .into_response()
+}
+
+fn internal_error(message: &str) -> axum::response::Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(ApiError {
+            error: message.into(),
+        }),
+    )
+        .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_starts_without_a_library() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = ApiState::new(temp.path().join("index.sqlite3"));
+        assert!(state.active.read().unwrap().is_none());
+    }
+}

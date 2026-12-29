@@ -1,0 +1,272 @@
+use rusqlite::{Connection, params};
+use std::{
+    error::Error,
+    fs, io,
+    path::{Component, Path, PathBuf},
+    sync::Mutex,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub struct Vault {
+    root: PathBuf,
+    db: Mutex<Connection>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct SearchHit {
+    pub path: String,
+    pub title: String,
+    pub snippet: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SaveOutcome {
+    Saved,
+    Conflict { path: String },
+}
+
+impl Vault {
+    pub fn open(
+        root: impl AsRef<Path>,
+        index_path: impl AsRef<Path>,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        fs::create_dir_all(root.as_ref())?;
+        fs::create_dir_all(
+            index_path
+                .as_ref()
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new(".")),
+        )?;
+        let root = fs::canonicalize(root)?;
+        let db = Connection::open(index_path)?;
+        db.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             CREATE VIRTUAL TABLE IF NOT EXISTS note_fts USING fts5(
+                 path UNINDEXED, title, body, tokenize='unicode61'
+             );",
+        )?;
+        let vault = Self {
+            root,
+            db: Mutex::new(db),
+        };
+        vault.reindex()?;
+        Ok(vault)
+    }
+
+    pub fn list_notes(&self) -> Result<Vec<String>, Box<dyn Error + Send + Sync>> {
+        let mut paths = Vec::new();
+        collect_notes(&self.root, &self.root, &mut paths)?;
+        Ok(paths
+            .into_iter()
+            .map(|path| to_relative_string(&self.root, &path))
+            .collect())
+    }
+
+    pub fn read_note(&self, relative_path: &str) -> Result<String, Box<dyn Error + Send + Sync>> {
+        let path = self.resolve(relative_path)?;
+        let canonical = fs::canonicalize(&path)?;
+        self.ensure_inside(&canonical)?;
+        Ok(fs::read_to_string(canonical)?)
+    }
+
+    pub fn save_note(
+        &self,
+        relative_path: &str,
+        expected_content: &str,
+        new_content: &str,
+    ) -> Result<SaveOutcome, Box<dyn Error + Send + Sync>> {
+        let path = self.resolve(relative_path)?;
+        self.ensure_nearest_existing_parent_inside(&path)?;
+        if path.exists() {
+            let canonical = fs::canonicalize(&path)?;
+            self.ensure_inside(&canonical)?;
+            let actual = fs::read_to_string(&canonical)?;
+            if actual != expected_content {
+                let conflict_path = unique_conflict_path(&path)?;
+                fs::write(&conflict_path, new_content)?;
+                self.reindex()?;
+                return Ok(SaveOutcome::Conflict {
+                    path: to_relative_string(&self.root, &conflict_path),
+                });
+            }
+        } else if !expected_content.is_empty() {
+            let conflict_path = unique_conflict_path(&path)?;
+            fs::write(&conflict_path, new_content)?;
+            self.reindex()?;
+            return Ok(SaveOutcome::Conflict {
+                path: to_relative_string(&self.root, &conflict_path),
+            });
+        }
+
+        let parent = path.parent().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "note path has no parent")
+        })?;
+        fs::create_dir_all(parent)?;
+        self.ensure_inside(&fs::canonicalize(parent)?)?;
+        fs::write(&path, new_content)?;
+        self.reindex()?;
+        Ok(SaveOutcome::Saved)
+    }
+
+    pub fn search(&self, query: &str) -> Result<Vec<SearchHit>, Box<dyn Error + Send + Sync>> {
+        if query.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        self.reindex()?;
+        let db = self
+            .db
+            .lock()
+            .map_err(|_| io::Error::other("index lock poisoned"))?;
+        let mut statement = db.prepare(
+            "SELECT path, title, snippet(note_fts, 2, '<mark>', '</mark>', '…', 20)
+             FROM note_fts WHERE note_fts MATCH ?1 ORDER BY rank LIMIT 50",
+        )?;
+        let rows = statement.query_map([query], |row| {
+            Ok(SearchHit {
+                path: row.get(0)?,
+                title: row.get(1)?,
+                snippet: row.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    fn resolve(&self, relative_path: &str) -> Result<PathBuf, Box<dyn Error + Send + Sync>> {
+        let relative = Path::new(relative_path);
+        if relative.as_os_str().is_empty()
+            || relative.is_absolute()
+            || relative
+                .components()
+                .any(|part| !matches!(part, Component::Normal(_)))
+        {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid note path").into());
+        }
+        if !relative
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "only Markdown notes are supported",
+            )
+            .into());
+        }
+        Ok(self.root.join(relative))
+    }
+
+    fn ensure_inside(&self, path: &Path) -> Result<(), Box<dyn Error + Send + Sync>> {
+        if !path.starts_with(&self.root) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "path escapes the library",
+            )
+            .into());
+        }
+        Ok(())
+    }
+
+    fn ensure_nearest_existing_parent_inside(
+        &self,
+        path: &Path,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        let mut ancestor = path.parent().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "note path has no parent")
+        })?;
+        while !ancestor.exists() {
+            ancestor = ancestor.parent().ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "note path has no existing ancestor",
+                )
+            })?;
+        }
+        self.ensure_inside(&fs::canonicalize(ancestor)?)
+    }
+
+    fn reindex(&self) -> Result<(), Box<dyn Error + Send + Sync>> {
+        let mut paths = Vec::new();
+        collect_notes(&self.root, &self.root, &mut paths)?;
+        let mut db = self
+            .db
+            .lock()
+            .map_err(|_| io::Error::other("index lock poisoned"))?;
+        let transaction = db.transaction()?;
+        transaction.execute("DELETE FROM note_fts", [])?;
+        for path in paths {
+            let content = fs::read_to_string(&path)?;
+            let relative = to_relative_string(&self.root, &path);
+            let title = path.file_stem().unwrap_or_default().to_string_lossy();
+            transaction.execute(
+                "INSERT INTO note_fts(path, title, body) VALUES (?1, ?2, ?3)",
+                params![relative, title.as_ref(), content],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+}
+
+fn collect_notes(
+    root: &Path,
+    directory: &Path,
+    output: &mut Vec<PathBuf>,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let path = entry.path();
+        if file_type.is_dir() {
+            collect_notes(root, &path, output)?;
+        } else if file_type.is_file()
+            && path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
+        {
+            let canonical = fs::canonicalize(&path)?;
+            if canonical.starts_with(root) {
+                output.push(canonical);
+            }
+        }
+    }
+    output.sort();
+    Ok(())
+}
+
+fn to_relative_string(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+fn unique_conflict_path(path: &Path) -> Result<PathBuf, Box<dyn Error + Send + Sync>> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "note path has no parent"))?;
+    fs::create_dir_all(parent)?;
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = path.extension().unwrap_or_default().to_string_lossy();
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    for counter in 0..1000 {
+        let suffix = if counter == 0 {
+            String::new()
+        } else {
+            format!("-{counter}")
+        };
+        let filename = if extension.is_empty() {
+            format!("{stem}.conflict-{stamp}{suffix}.md")
+        } else {
+            format!("{stem}.conflict-{stamp}{suffix}.{extension}")
+        };
+        let candidate = parent.join(filename);
+        if !candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "could not allocate a conflict filename",
+    )
+    .into())
+}

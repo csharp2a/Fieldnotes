@@ -1,0 +1,126 @@
+use axum::{
+    body::{Body, to_bytes},
+    http::{Request, StatusCode},
+};
+use serde_json::Value;
+use std::fs;
+use tower::ServiceExt;
+
+use notes_api::{ApiState, router};
+
+#[tokio::test]
+async fn local_api_opens_library_lists_notes_and_searches_markdown() {
+    let temp = tempfile::tempdir().unwrap();
+    let library = temp.path().join("library");
+    fs::create_dir_all(&library).unwrap();
+    fs::write(library.join("Radio.md"), "Antenna analyzer notes").unwrap();
+    let app = router(ApiState::new(temp.path().join("state/index.sqlite3")));
+
+    let opened = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"path": library}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened.status(), StatusCode::OK);
+
+    let listed = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/notes")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(listed.status(), StatusCode::OK);
+    let notes: Vec<Value> =
+        serde_json::from_slice(&to_bytes(listed.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(notes, [serde_json::json!({"path": "Radio.md"})]);
+
+    let found = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/search?q=analyzer")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(found.status(), StatusCode::OK);
+    let hits: Vec<Value> =
+        serde_json::from_slice(&to_bytes(found.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["title"], "Radio");
+}
+
+#[tokio::test]
+async fn api_preserves_conflicting_edit_and_returns_409() {
+    let temp = tempfile::tempdir().unwrap();
+    let library = temp.path().join("library");
+    fs::create_dir_all(&library).unwrap();
+    let note = library.join("Radio.md");
+    fs::write(&note, "base version").unwrap();
+    let app = router(ApiState::new(temp.path().join("state/index.sqlite3")));
+    app.clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"path": library}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    fs::write(&note, "external version").unwrap();
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/notes/Radio.md")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "expected_content": "base version",
+                        "content": "desktop version"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    let details: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(fs::read_to_string(note).unwrap(), "external version");
+    assert_eq!(
+        fs::read_to_string(library.join(details["conflict_file"].as_str().unwrap())).unwrap(),
+        "desktop version"
+    );
+}
+
+#[tokio::test]
+async fn api_returns_not_found_until_a_library_is_opened() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = router(ApiState::new(temp.path().join("state/index.sqlite3")));
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/notes")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}

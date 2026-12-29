@@ -1,6 +1,6 @@
 # Architecture baseline
 
-The stack below is the approved starting baseline, not an irreversible commitment. Validate packaging, OCR, and file-concurrency behavior with real spikes before treating it as production architecture.
+The baseline has been exercised in the first desktop vertical slice. The implementation currently includes Linux desktop packaging, a Tauri UI, local note file operations, FTS5 search, GFM preview with Mermaid, and a loopback API. Windows packaging and the home-server/phone service are still unverified and unimplemented respectively; OCR and clipping remain future work.
 
 ## Proposed stack
 

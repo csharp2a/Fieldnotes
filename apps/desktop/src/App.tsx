@@ -22,6 +22,10 @@ const api = async <T,>(url: string, init?: RequestInit): Promise<T> => {
   return response.json() as Promise<T>;
 };
 
+function withoutYamlFrontmatter(markdown: string): string {
+  return markdown.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "");
+}
+
 declare global {
   interface Window { __NOTES_API__: string }
 }
@@ -173,7 +177,7 @@ function App() {
         </button>)}
         {library.open && visibleNotes.length === 0 && <div className="empty-list">{hits ? "No matching notes." : "No Markdown notes yet."}</div>}
       </nav>
-      <footer className="library-footer"><span className="status-dot" />{library.root ? library.root.split(/[\\/]/).pop() : "No library open"}<button onClick={openLibrary}>Change</button></footer>
+      <footer className="library-footer"><span className="status-dot" />{library.root ? <span className="library-root" title={library.root}>{library.root.split(/[\\/]/).pop()}</span> : <span>No library open</span>}<button onClick={openLibrary}>Change</button></footer>
     </section>
     <section className="main-panel">
       <header className="topbar">
@@ -185,7 +189,7 @@ function App() {
         <div className="welcome-copy"><span className="eyebrow">A QUIETER PLACE FOR YOUR IDEAS</span><h2>Welcome to<br/><em>your workspace.</em></h2><p>Your notes stay in a folder you control. Choose a Markdown library to begin, or create one just for this project.</p><button className="primary-button" onClick={openLibrary}>Open a library <span>↗</span></button><div className="welcome-foot"><span>LOCAL BY DESIGN</span><span>GFM + MERMAID</span></div></div>
       </section> : active ? <section className={`editor-layout ${preview ? "with-preview" : ""}`}>
         <div className="editor-column"><div className="editor-meta"><span>MARKDOWN EDITOR</span><span>{draft.length.toLocaleString()} characters</span></div><textarea aria-label="Markdown editor" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} /></div>
-        {preview && <article className="preview-column"><div className="editor-meta"><span>LIVE PREVIEW</span><span>GFM</span></div><div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code({ className, children, ...props }) { const language = /language-(\w+)/.exec(className ?? "")?.[1]; if (language === "mermaid") return <Mermaid source={String(children).replace(/\n$/, "")} />; return <code className={className} {...props}>{children}</code>; } }}>{draft}</ReactMarkdown></div></article>}
+        {preview && <article className="preview-column"><div className="editor-meta"><span>LIVE PREVIEW</span><span>GFM</span></div><div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code({ className, children, ...props }) { const language = /language-(\w+)/.exec(className ?? "")?.[1]; if (language === "mermaid") return <Mermaid source={String(children).replace(/\n$/, "")} />; return <code className={className} {...props}>{children}</code>; } }}>{withoutYamlFrontmatter(draft)}</ReactMarkdown></div></article>}
       </section> : <section className="home-view"><div className="home-heading"><div><span className="eyebrow">YOUR DESK</span><h2>Good to have you back.</h2><p>Pick up where you left off, or make a little room for a new thought.</p></div><button className="primary-button" onClick={startNewNote}>＋ New note</button></div><div className="home-grid"><div className="home-feature"><div className="feature-top"><span>RECENTLY IN THE STACK</span><span>✦</span></div><div className="feature-content"><div className="feature-symbol">◌</div><h3>{notes.length ? "Your ideas, in one place." : "A fresh page."}</h3><p>{notes.length ? `${notes.length} Markdown ${notes.length === 1 ? "note" : "notes"} in this library. Open one to continue.` : "Start with a note, and let the useful things gather here."}</p><button onClick={() => recentNotes[0] ? void openNote(recentNotes[0].path) : notes[0] ? void openNote(notes[0].path) : startNewNote()}>{recentNotes.length ? "Continue reading" : notes.length ? "Open a note" : "Create a note"} <span>↗</span></button></div></div><div className="home-side"><div className="stat-card"><span>IN THIS LIBRARY</span><strong>{notes.length.toString().padStart(2, "0")}</strong><small>Markdown notes</small></div><div className="tip-card"><span className="tip-icon">⌘</span><div><strong>Make it yours</strong><p>Keep your files on disk, exactly where you want them.</p></div></div></div></div><div className="recent-heading"><span>{recentNotes.length ? "RECENT NOTES" : "A FEW NOTES"}</span><button onClick={() => setHits(null)}>See all</button></div><div className="recent-grid">{dashboardNotes.map((note) => <button className="recent-card" key={note.path} onClick={() => void openNote(note.path)}><span className="recent-note-icon">▤</span><strong>{note.path.split(/[\\/]/).pop()?.replace(/\.md$/i, "")}</strong><small>{note.path}</small><span className="recent-arrow">↗</span></button>)}</div></section>}
       {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")}>×</button></div>}
     </section>

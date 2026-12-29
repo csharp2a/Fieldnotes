@@ -62,6 +62,48 @@ async fn local_api_opens_library_lists_notes_and_searches_markdown() {
 }
 
 #[tokio::test]
+async fn opening_a_nested_library_lists_only_notes_below_that_root() {
+    let temp = tempfile::tempdir().unwrap();
+    let outer = temp.path().join("OneDrive");
+    let selected = outer.join("AI");
+    fs::create_dir_all(&selected).unwrap();
+    fs::create_dir_all(outer.join("Other")).unwrap();
+    fs::write(selected.join("inside.md"), "selected directory").unwrap();
+    fs::write(outer.join("outside.md"), "parent directory").unwrap();
+    fs::write(outer.join("Other/sibling.md"), "sibling directory").unwrap();
+    let app = router(ApiState::new(temp.path().join("state/index.sqlite3")));
+
+    let opened = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"path": selected}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened.status(), StatusCode::OK);
+
+    let listed = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/notes")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let notes: Vec<Value> =
+        serde_json::from_slice(&to_bytes(listed.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(notes, [serde_json::json!({"path": "inside.md"})]);
+}
+
+#[tokio::test]
 async fn api_preserves_conflicting_edit_and_returns_409() {
     let temp = tempfile::tempdir().unwrap();
     let library = temp.path().join("library");

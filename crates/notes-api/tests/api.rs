@@ -104,6 +104,58 @@ async fn opening_a_nested_library_lists_only_notes_below_that_root() {
 }
 
 #[tokio::test]
+async fn search_filters_results_by_folder_and_frontmatter_tag() {
+    let temp = tempfile::tempdir().unwrap();
+    let library = temp.path().join("library");
+    fs::create_dir_all(library.join("Projects")).unwrap();
+    fs::create_dir_all(library.join("Archive")).unwrap();
+    fs::write(
+        library.join("Projects/Field Day.md"),
+        "---\ntags: [ham-radio, field-day]\n---\nAntenna setup notes",
+    )
+    .unwrap();
+    fs::write(
+        library.join("Projects/Bench.md"),
+        "---\ntags: [ham-radio]\n---\nAntenna analyzer notes",
+    )
+    .unwrap();
+    fs::write(
+        library.join("Archive/Field Day.md"),
+        "---\ntags: [field-day]\n---\nAntenna archive notes",
+    )
+    .unwrap();
+    let app = router(ApiState::new(temp.path().join("state/index.sqlite3")));
+    let opened = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"path": library}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened.status(), StatusCode::OK);
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/search?q=antenna&folder=Projects&tag=field-day")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let hits: Vec<Value> =
+        serde_json::from_slice(&to_bytes(response.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["path"], "Projects/Field Day.md");
+}
+
+#[tokio::test]
 async fn saved_library_is_reported_pending_then_restored_on_request() {
     let temp = tempfile::tempdir().unwrap();
     let library = temp.path().join("library");

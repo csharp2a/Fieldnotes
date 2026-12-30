@@ -104,7 +104,7 @@ async fn opening_a_nested_library_lists_only_notes_below_that_root() {
 }
 
 #[tokio::test]
-async fn selected_library_is_restored_when_api_state_restarts() {
+async fn saved_library_is_reported_pending_then_restored_on_request() {
     let temp = tempfile::tempdir().unwrap();
     let library = temp.path().join("library");
     fs::create_dir_all(library.join("Projects/Radio")).unwrap();
@@ -129,6 +129,48 @@ async fn selected_library_is_restored_when_api_state_restarts() {
     assert_eq!(response.status(), StatusCode::OK);
 
     let restarted = router(ApiState::new(index_path));
+    let status = restarted
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/library")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(status.status(), StatusCode::OK);
+    let status: Value =
+        serde_json::from_slice(&to_bytes(status.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(status["open"], false);
+    assert_eq!(status["root"], library);
+
+    let not_open = restarted
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/notes")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(not_open.status(), StatusCode::NOT_FOUND);
+
+    let restored = restarted
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"path": library}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(restored.status(), StatusCode::OK);
+
     let response = restarted
         .oneshot(
             Request::builder()
@@ -138,7 +180,6 @@ async fn selected_library_is_restored_when_api_state_restarts() {
         )
         .await
         .unwrap();
-
     assert_eq!(response.status(), StatusCode::OK);
     let notes: Vec<Value> =
         serde_json::from_slice(&to_bytes(response.into_body(), 64 * 1024).await.unwrap()).unwrap();

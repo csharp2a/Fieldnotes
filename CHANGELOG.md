@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Planned
+- Add a dedicated settings page with practical preferences, including system/light/dark theme selection.
+
 ## [0.1.0-alpha.4] - 2026-12-30
 
 ### Changed

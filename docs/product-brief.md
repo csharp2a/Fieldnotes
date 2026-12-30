@@ -44,6 +44,12 @@ Build a polished personal knowledge and document system that combines the solid,
 - A polished global search with useful snippets, filters, advanced query syntax, saved searches, and OCR text indexing.
 - Landing page initially prioritizes recent notes. The broader product should retain a clean, useful launch experience; exact dashboard controls can evolve later.
 
+## Settings and personalization
+
+- Add a dedicated settings page with practical user-facing preferences.
+- Include theme selection (system, light, and dark); keep the initial defaults usable without configuration.
+- Treat additional settings as an evolving roadmap item rather than a prerequisite for the current alpha slice.
+
 ## Integration and security
 
 - Documented API and MCP integration are day-one requirements. MCP is an adapter over a stable API, not the only automation surface.

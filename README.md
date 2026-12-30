@@ -1,6 +1,6 @@
 # Local-first Markdown Notes
 
-A local-first note-taking system built around portable Markdown files and attachments. **Current status: alpha (`0.1.0-alpha.2`).** The desktop app includes Linux and Windows builds, local note operations, a folder-aware library, FTS5 search, GFM preview with Mermaid, and a loopback API. OCR, clipping, the LAN/phone service, and MCP remain planned work.
+A local-first note-taking system built around portable Markdown files and attachments. **Current status: alpha (`0.1.0-alpha.3`).** The desktop app includes Linux and Windows builds, local note operations, a folder-aware library, FTS5 search, GFM preview with Mermaid, and a loopback API. OCR, clipping, the LAN/phone service, and MCP remain planned work.
 
 ## Project principles
 

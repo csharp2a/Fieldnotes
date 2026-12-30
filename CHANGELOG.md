@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3] - 2026-12-30
+
+### Fixed
+- Defer restoring and indexing the saved library until after the desktop UI and local API start, preventing a slow OneDrive/FUSE mount from making the app appear hung.
+- Run library initialization on a blocking worker so filesystem delays do not stall the async API runtime.
+
 ## [0.1.0-alpha.2] - 2026-12-30
 
 ### Added
@@ -22,6 +28,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or MCP adapter yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.2...HEAD
+[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.3...HEAD
+[0.1.0-alpha.3]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/csharp2a/local-first-markdown-notes/tree/v0.1.0-alpha.1

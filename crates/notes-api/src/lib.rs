@@ -9,7 +9,7 @@ use notes_core::{SaveOutcome, Vault};
 use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, RwLock},
 };
 use tower_http::cors::CorsLayer;
@@ -18,6 +18,7 @@ use tower_http::cors::CorsLayer;
 pub struct ApiState {
     index_path: Arc<PathBuf>,
     active: Arc<RwLock<Option<Arc<ActiveLibrary>>>>,
+    saved_root: Arc<RwLock<Option<PathBuf>>>,
 }
 
 struct ActiveLibrary {
@@ -78,10 +79,11 @@ struct ApiError {
 
 impl ApiState {
     pub fn new(index_path: PathBuf) -> Self {
-        let active = load_saved_library(&index_path);
+        let saved_root = load_saved_library_path(&index_path);
         Self {
             index_path: Arc::new(index_path),
-            active: Arc::new(RwLock::new(active)),
+            active: Arc::new(RwLock::new(None)),
+            saved_root: Arc::new(RwLock::new(saved_root)),
         }
     }
 }
@@ -90,15 +92,9 @@ fn saved_library_path(index_path: &std::path::Path) -> PathBuf {
     index_path.with_file_name("library-path")
 }
 
-fn load_saved_library(index_path: &PathBuf) -> Option<Arc<ActiveLibrary>> {
+fn load_saved_library_path(index_path: &Path) -> Option<PathBuf> {
     let saved = std::fs::read(saved_library_path(index_path)).ok()?;
-    let saved_root: PathBuf = serde_json::from_slice(&saved).ok()?;
-    let root = std::fs::canonicalize(saved_root).ok()?;
-    if !root.is_dir() {
-        return None;
-    }
-    let vault = Vault::open(&root, index_path).ok()?;
-    Some(Arc::new(ActiveLibrary { root, vault }))
+    serde_json::from_slice(&saved).ok()
 }
 
 fn save_library_root(
@@ -143,11 +139,14 @@ async fn library_status(State(state): State<ApiState>) -> impl IntoResponse {
                 root: Some(library.root.clone()),
             })
             .into_response(),
-            None => Json(LibraryStatus {
-                open: false,
-                root: None,
-            })
-            .into_response(),
+            None => match state.saved_root.read() {
+                Ok(root) => Json(LibraryStatus {
+                    open: false,
+                    root: root.clone(),
+                })
+                .into_response(),
+                Err(_) => internal_error("saved library state lock failed"),
+            },
         },
         Err(_) => internal_error("library state lock failed"),
     }
@@ -157,17 +156,38 @@ async fn open_library(
     State(state): State<ApiState>,
     Json(request): Json<OpenLibraryRequest>,
 ) -> impl IntoResponse {
-    let root = match std::fs::canonicalize(&request.path) {
-        Ok(root) if root.is_dir() => root,
-        Ok(_) => return bad_request("library path is not a directory"),
-        Err(err) => return bad_request(&format!("cannot open library: {err}")),
+    let index_path = state.index_path.as_ref().clone();
+    let opened = match tokio::task::spawn_blocking(move || {
+        let root = std::fs::canonicalize(&request.path)
+            .map_err(|err| format!("cannot open library: {err}"))?;
+        if !root.is_dir() {
+            return Err("library path is not a directory".to_owned());
+        }
+        let vault = Vault::open(&root, index_path)
+            .map_err(|err| format!("cannot initialize library index: {err}"))?;
+        Ok::<_, String>((root, vault))
+    })
+    .await
+    {
+        Ok(Ok(opened)) => opened,
+        Ok(Err(error)) if error == "library path is not a directory" => {
+            return bad_request(&error);
+        }
+        Ok(Err(error)) if error.starts_with("cannot open library:") => {
+            return bad_request(&error);
+        }
+        Ok(Err(error)) => return internal_error(&error),
+        Err(error) => {
+            return internal_error(&format!("library initialization task failed: {error}"));
+        }
     };
-    let vault = match Vault::open(&root, state.index_path.as_path()) {
-        Ok(vault) => vault,
-        Err(err) => return internal_error(&format!("cannot initialize library index: {err}")),
-    };
+    let (root, vault) = opened;
     if let Err(err) = save_library_root(&state.index_path, &root) {
         return internal_error(&format!("cannot save library selection: {err}"));
+    }
+    match state.saved_root.write() {
+        Ok(mut saved_root) => *saved_root = Some(root.clone()),
+        Err(_) => return internal_error("saved library state lock failed"),
     }
     match state.active.write() {
         Ok(mut active) => {

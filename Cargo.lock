@@ -2052,7 +2052,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "notes-api"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "axum",
  "notes-core",
@@ -2067,7 +2067,7 @@ dependencies = [
 
 [[package]]
 name = "notes-core"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "rusqlite",
  "tempfile",
@@ -2075,7 +2075,7 @@ dependencies = [
 
 [[package]]
 name = "notes-desktop"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "axum",
  "notes-api",

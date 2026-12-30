@@ -127,6 +127,13 @@ function App() {
       if (status.open) {
         setNotes(await api<NoteRef[]>("/api/notes"));
         setRecentPaths(readRecents(status.root));
+      } else if (status.root) {
+        const restored = await api<Library>("/api/library/open", {
+          method: "POST", body: JSON.stringify({ path: status.root }),
+        });
+        setLibrary(restored);
+        setNotes(await api<NoteRef[]>("/api/notes"));
+        setRecentPaths(readRecents(restored.root));
       } else {
         setNotes([]); setRecentPaths([]);
       }

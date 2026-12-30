@@ -22,6 +22,24 @@ fn search_returns_filename_and_context_for_matching_markdown() {
 }
 
 #[test]
+fn single_word_search_matches_token_prefixes() {
+    let temp = tempfile::tempdir().unwrap();
+    let vault_path = temp.path().join("vault");
+    fs::create_dir_all(&vault_path).unwrap();
+    fs::write(
+        vault_path.join("Cluster Notes.md"),
+        "Managing Elasticsearch clusters",
+    )
+    .unwrap();
+    let vault = Vault::open(&vault_path, temp.path().join("index.sqlite3")).unwrap();
+
+    let hits = vault.search("elastic").unwrap();
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].title, "Cluster Notes");
+}
+
+#[test]
 fn next_search_observes_external_file_changes() {
     let temp = tempfile::tempdir().unwrap();
     let vault_path = temp.path().join("vault");

@@ -5,10 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#111417" />
     <title>Fieldnotes — Markdown Notes</title>
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #111417; color: #e7e9eb; font-family: system-ui, sans-serif; }
+      .boot-screen { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; }
+      .boot-spinner { width: 28px; height: 28px; border: 3px solid #394043; border-top-color: #81c8bc; border-radius: 50%; animation: boot-spin .85s linear infinite; }
+      .boot-screen p { margin: 0; color: #a1a9ac; font-size: 13px; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .boot-spinner { animation: none; } }
+    </style>
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="boot-screen" role="status" aria-live="polite">
+        <span class="boot-spinner" aria-hidden="true"></span>
+        <div><strong>Starting Markdown Notes…</strong><p>Checking your library.</p></div>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

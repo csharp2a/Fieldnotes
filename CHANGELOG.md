@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Added
 - Add an MIT license for the project source and documentation.
+- Show a startup/library loading state while the app checks and reads a selected library; show a visible error if desktop initialization fails.
 
 ## [0.1.0-alpha.1] - 2026-12-29
 

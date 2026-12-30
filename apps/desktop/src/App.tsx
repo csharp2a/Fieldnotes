@@ -113,12 +113,14 @@ function App() {
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [loadingLibrary, setLoadingLibrary] = useState(true);
   const [recentPaths, setRecentPaths] = useState<string[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [preview, setPreview] = useState(true);
   const dirty = active !== null && draft !== active.content;
 
   const refreshLibrary = useCallback(async () => {
+    setLoadingLibrary(true);
     try {
       const status = await api<Library>("/api/library");
       setLibrary(status);
@@ -129,6 +131,7 @@ function App() {
         setNotes([]); setRecentPaths([]);
       }
     } catch (error) { setMessage(String(error)); }
+    finally { setLoadingLibrary(false); }
   }, []);
   useEffect(() => { void refreshLibrary(); }, [refreshLibrary]);
 
@@ -150,6 +153,7 @@ function App() {
     const selected = await open({ directory: true, multiple: false });
     if (!selected || Array.isArray(selected)) return;
     setBusy(true);
+    setLoadingLibrary(true);
     try {
       const status = await api<Library>("/api/library/open", { method: "POST", body: JSON.stringify({ path: selected }) });
       setLibrary(status);
@@ -157,7 +161,7 @@ function App() {
       setRecentPaths(readRecents(status.root));
       setActive(null); setDraft(""); setHits(null); setMessage("");
     } catch (error) { setMessage(String(error)); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setLoadingLibrary(false); }
   };
 
   const openNote = async (path: string) => {
@@ -252,6 +256,10 @@ function App() {
       </section> : <section className="home-view"><div className="home-heading"><div><span className="eyebrow">YOUR DESK</span><h2>Good to have you back.</h2><p>Pick up where you left off, or make a little room for a new thought.</p></div><button className="primary-button" onClick={startNewNote}>＋ New note</button></div><div className="home-grid"><div className="home-feature"><div className="feature-top"><span>RECENTLY IN THE STACK</span><span>✦</span></div><div className="feature-content"><div className="feature-symbol">◌</div><h3>{notes.length ? "Your ideas, in one place." : "A fresh page."}</h3><p>{notes.length ? `${notes.length} Markdown ${notes.length === 1 ? "note" : "notes"} in this library. Open one to continue.` : "Start with a note, and let the useful things gather here."}</p><button onClick={() => recentNotes[0] ? void openNote(recentNotes[0].path) : notes[0] ? void openNote(notes[0].path) : startNewNote()}>{recentNotes.length ? "Continue reading" : notes.length ? "Open a note" : "Create a note"} <span>↗</span></button></div></div><div className="home-side"><div className="stat-card"><span>IN THIS LIBRARY</span><strong>{notes.length.toString().padStart(2, "0")}</strong><small>Markdown notes</small></div><div className="tip-card"><span className="tip-icon">⌘</span><div><strong>Make it yours</strong><p>Keep your files on disk, exactly where you want them.</p></div></div></div></div><div className="recent-heading"><span>{recentNotes.length ? "RECENT NOTES" : "A FEW NOTES"}</span><button onClick={() => setHits(null)}>See all</button></div><div className="recent-grid">{dashboardNotes.map((note) => <button className="recent-card" key={note.path} onClick={() => void openNote(note.path)}><span className="recent-note-icon">▤</span><strong>{note.path.split(/[\\/]/).pop()?.replace(/\.md$/i, "")}</strong><small>{note.path}</small><span className="recent-arrow">↗</span></button>)}</div></section>}
       {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")}>×</button></div>}
     </section>
+    {loadingLibrary && <div className="loading-overlay" role="status" aria-live="polite">
+      <span className="loading-spinner" aria-hidden="true" />
+      <div><strong>Opening your library…</strong><p>OneDrive may take a moment to make files available.</p></div>
+    </div>}
   </main>;
 }
 

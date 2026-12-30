@@ -9,7 +9,7 @@ use notes_core::{SaveOutcome, Vault};
 use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
-    path::{Path, PathBuf},
+    path::{Path as FsPath, PathBuf},
     sync::{Arc, RwLock},
 };
 use tower_http::cors::CorsLayer;
@@ -21,7 +21,10 @@ pub struct ApiEndpointManifest {
     pub base_url: String,
 }
 
-pub fn write_endpoint_manifest(path: &Path, manifest: &ApiEndpointManifest) -> std::io::Result<()> {
+pub fn write_endpoint_manifest(
+    path: &FsPath,
+    manifest: &ApiEndpointManifest,
+) -> std::io::Result<()> {
     if manifest.schema_version != 1 {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -41,7 +44,7 @@ pub fn write_endpoint_manifest(path: &Path, manifest: &ApiEndpointManifest) -> s
         ));
     }
 
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let parent = path.parent().unwrap_or_else(|| FsPath::new("."));
     std::fs::create_dir_all(parent)?;
     let temporary = path.with_extension(format!("json.{}.tmp", manifest.pid));
     let bytes = serde_json::to_vec(manifest).map_err(std::io::Error::other)?;
@@ -56,7 +59,7 @@ pub fn write_endpoint_manifest(path: &Path, manifest: &ApiEndpointManifest) -> s
     Ok(())
 }
 
-pub fn remove_endpoint_manifest(path: &Path, expected_pid: u32) -> std::io::Result<bool> {
+pub fn remove_endpoint_manifest(path: &FsPath, expected_pid: u32) -> std::io::Result<bool> {
     let manifest = match std::fs::read(path) {
         Ok(bytes) => {
             serde_json::from_slice::<ApiEndpointManifest>(&bytes).map_err(std::io::Error::other)?

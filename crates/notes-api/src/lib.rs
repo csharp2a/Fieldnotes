@@ -9,10 +9,67 @@ use notes_core::{SaveOutcome, Vault};
 use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, RwLock},
 };
 use tower_http::cors::CorsLayer;
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct ApiEndpointManifest {
+    pub schema_version: u32,
+    pub pid: u32,
+    pub base_url: String,
+}
+
+pub fn write_endpoint_manifest(path: &Path, manifest: &ApiEndpointManifest) -> std::io::Result<()> {
+    if manifest.schema_version != 1 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "unsupported API endpoint manifest version",
+        ));
+    }
+    let address = manifest
+        .base_url
+        .strip_prefix("http://")
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid API URL"))?
+        .parse::<std::net::SocketAddr>()
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid API URL"))?;
+    if !address.ip().is_loopback() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "API endpoint manifest must point to loopback",
+        ));
+    }
+
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let temporary = path.with_extension(format!("json.{}.tmp", manifest.pid));
+    let bytes = serde_json::to_vec(manifest).map_err(std::io::Error::other)?;
+    std::fs::write(&temporary, bytes)?;
+    if path.exists() {
+        std::fs::remove_file(path)?;
+    }
+    if let Err(error) = std::fs::rename(&temporary, path) {
+        let _ = std::fs::remove_file(temporary);
+        return Err(error);
+    }
+    Ok(())
+}
+
+pub fn remove_endpoint_manifest(path: &Path, expected_pid: u32) -> std::io::Result<bool> {
+    let manifest = match std::fs::read(path) {
+        Ok(bytes) => {
+            serde_json::from_slice::<ApiEndpointManifest>(&bytes).map_err(std::io::Error::other)?
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if manifest.pid != expected_pid {
+        return Ok(false);
+    }
+    std::fs::remove_file(path)?;
+    Ok(true)
+}
 
 #[derive(Clone)]
 pub struct ApiState {

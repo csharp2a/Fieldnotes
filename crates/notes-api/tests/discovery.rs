@@ -32,3 +32,17 @@ fn endpoint_cleanup_does_not_remove_another_process_manifest() {
     assert!(!remove_endpoint_manifest(&path, 5678).unwrap());
     assert!(path.exists());
 }
+
+#[test]
+fn endpoint_manifest_refuses_non_loopback_listeners() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("api-endpoint-1234.json");
+    let manifest = ApiEndpointManifest {
+        schema_version: 1,
+        pid: 1234,
+        base_url: "http://0.0.0.0:43123".to_owned(),
+    };
+
+    assert!(write_endpoint_manifest(&path, &manifest).is_err());
+    assert!(!path.exists());
+}

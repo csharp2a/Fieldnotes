@@ -6,12 +6,39 @@ All paths below are relative to that base URL. JSON requests use `Content-Type: 
 
 ### Finding the base URL
 
-The desktop binds the API to `127.0.0.1` on an OS-assigned port, so the port changes between launches. The UI gets the URL by invoking the Tauri `api_base_url` command and sets `window.__NOTES_API__` during startup. In a development build, inspect `window.__NOTES_API__` in the desktop webview’s developer console and use that value as `API_BASE` for the examples below. This is a developer/debug access path, not a supported discovery mechanism for third-party programs or a documented interface in packaged builds. There is currently no CLI option, fixed port, or external discovery endpoint. Do not guess the port or expose the listener to the LAN.
+The desktop binds the API only to `127.0.0.1` on an OS-assigned port. To make that changing port discoverable, each running desktop process writes a small JSON descriptor named `api-endpoint-<PID>.json` in Tauri’s application-data directory. The file has this schema:
 
-After setting the base URL, confirm the service is reachable and check library state:
+```json
+{
+  "schema_version": 1,
+  "pid": 1234,
+  "base_url": "http://127.0.0.1:43123"
+}
+```
+
+On Linux the directory is normally `${XDG_DATA_HOME:-$HOME/.local/share}/com.csharp2a.markdownnotes`; on Windows it is `%APPDATA%\com.csharp2a.markdownnotes`. Read a descriptor, then verify the endpoint with `GET /api/health` before using it. If more than one descriptor exists, try each and ignore any whose health check fails; a forced process termination can leave a stale file. A clean shutdown removes that process’s descriptor.
+
+Example on Linux with `jq` and `curl`:
 
 ```sh
-export API_BASE='http://127.0.0.1:REPLACE_WITH_CURRENT_PORT'
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/com.csharp2a.markdownnotes"
+unset API_BASE
+for manifest in "$DATA_DIR"/api-endpoint-*.json; do
+  [ -f "$manifest" ] || continue
+  API_BASE="$(jq -r 'select(.schema_version == 1) | .base_url' "$manifest")"
+  if curl --fail --silent --show-error --max-time 2 "$API_BASE/api/health" >/dev/null; then
+    export API_BASE
+    break
+  fi
+done
+: "${API_BASE:?Start Markdown Notes or check its API endpoint files}"
+```
+
+The descriptor contains no credentials. It is a local discovery aid, not a security token; the API remains unauthenticated and must not be exposed to a network interface. The endpoint is not guaranteed to survive an app restart. The file schema is versioned independently from the API’s future HTTP versioning.
+
+Check the service and library state before issuing requests:
+
+```sh
 curl --fail "$API_BASE/api/health"
 curl --fail "$API_BASE/api/library"
 ```
@@ -155,4 +182,4 @@ The current implementation scans and rebuilds the derived FTS/tag index on searc
 
 ## Versioning and security boundary
 
-This API is an initial local interface, not a stable external compatibility contract. It currently has no API version prefix. The desktop API listens on a random loopback port with no authentication; only the desktop app can reliably discover that port today. Do not expose it to LAN clients or configure a remote MCP client against it. Authentication, API versioning, pagination, attachment access, OCR text, and a LAN service remain future work.
+This API is an initial local interface, not a stable external compatibility contract. It currently has no API version prefix. The desktop API listens on a random loopback port with no authentication; local programs running as the same user can discover the current URL from the process-specific endpoint manifest. The manifest does not grant access—the API itself still has no authentication. Do not expose it to LAN clients or configure a remote MCP client against it. Authentication, HTTP API versioning, pagination, attachment access, OCR text, and a LAN service remain future work.

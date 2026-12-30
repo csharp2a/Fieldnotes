@@ -3,7 +3,13 @@ use rmcp::{
     ServiceExt, handler::server::wrapper::Parameters, schemars, tool, tool_router, transport::stdio,
 };
 use serde::Deserialize;
-use std::{env, error::Error, path::PathBuf, process, sync::Arc};
+use std::{
+    env,
+    error::Error,
+    path::{Path, PathBuf},
+    process,
+    sync::Arc,
+};
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct SearchParams {
@@ -72,6 +78,24 @@ impl NotesMcp {
     }
 }
 
+fn open_vault(root: &Path) -> Result<Vault, Box<dyn Error + Send + Sync>> {
+    if !root.is_absolute() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "library path must be absolute",
+        )
+        .into());
+    }
+    if !root.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("library directory does not exist: {}", root.display()),
+        )
+        .into());
+    }
+    Ok(Vault::open(root, ":memory:")?)
+}
+
 async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     let root = env::args_os().nth(1).map(PathBuf::from).ok_or_else(|| {
         std::io::Error::new(
@@ -79,7 +103,7 @@ async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
             "usage: notes-mcp /absolute/path/to/library",
         )
     })?;
-    let vault = Vault::open(root, ":memory:")?;
+    let vault = open_vault(&root)?;
     let service = NotesMcp {
         vault: Arc::new(vault),
     }

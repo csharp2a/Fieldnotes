@@ -329,13 +329,19 @@ async fn search_notes(
     let Some(library) = active_library(&state) else {
         return not_found("no library is open");
     };
-    match library.vault.search_filtered(
-        &query.q,
-        query.folder.as_deref(),
-        query.tag.as_deref(),
-        query.limit.unwrap_or(50),
-    ) {
-        Ok(hits) => Json(
+    // Search refreshes the on-disk index, which can block on cloud/FUSE-backed
+    // libraries. Keep that synchronous filesystem work off Tokio's async workers.
+    let result = tokio::task::spawn_blocking(move || {
+        library.vault.search_filtered(
+            &query.q,
+            query.folder.as_deref(),
+            query.tag.as_deref(),
+            query.limit.unwrap_or(50),
+        )
+    })
+    .await;
+    match result {
+        Ok(Ok(hits)) => Json(
             hits.into_iter()
                 .map(|hit| SearchResponseHit {
                     path: hit.path,
@@ -345,10 +351,11 @@ async fn search_notes(
                 .collect::<Vec<_>>(),
         )
         .into_response(),
-        Err(err) if is_bad_query(&*err) || is_bad_path(&*err) => {
+        Ok(Err(err)) if is_bad_query(&*err) || is_bad_path(&*err) => {
             bad_request(&format!("invalid search query or filter: {err}"))
         }
-        Err(err) => internal_error(&format!("search failed: {err}")),
+        Ok(Err(err)) => internal_error(&format!("search failed: {err}")),
+        Err(err) => internal_error(&format!("search task failed: {err}")),
     }
 }
 

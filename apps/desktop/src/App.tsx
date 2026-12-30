@@ -247,7 +247,7 @@ function App() {
       } finally {
         if (!controller.signal.aborted) setSearching(false);
       }
-    }, 180);
+    }, 500);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, folderFilter, tagFilter, library.open]);
 

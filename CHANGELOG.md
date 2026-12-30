@@ -4,6 +4,16 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.1.0-alpha.8] - 2026-12-30
+
+### Fixed
+- Run potentially slow search/index refresh work on Tokio's blocking pool so a cloud-backed library scan cannot stall unrelated API requests such as health checks.
+- Debounce desktop search input to avoid launching a full index refresh for every short pause while typing.
+- Cover the `elastic` → `Elasticsearch` prefix behavior through the HTTP API.
+
+### Changed
+- Bump the alpha version to `0.1.0-alpha.8` (Windows MSI numeric version `0.1.0.8`).
+
 ### Planned
 - Follow with OCR/document search, home/settings polish, LAN phone access, and web capture as described in [the product brief](docs/product-brief.md).
 
@@ -64,7 +74,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or broader MCP note operations yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.7...HEAD
+[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.8...HEAD
+[0.1.0-alpha.8]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.7...v0.1.0-alpha.8
 [0.1.0-alpha.7]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.6...v0.1.0-alpha.7
 [0.1.0-alpha.6]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.5...v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.4...v0.1.0-alpha.5

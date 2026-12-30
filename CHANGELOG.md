@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Changed
+- Expand API and MCP search guidance with startup/configuration steps, query behavior, and operational troubleshooting notes.
+
 ### Planned
 - Follow with OCR/document search, home/settings polish, LAN phone access, and web capture as described in [the product brief](docs/product-brief.md).
 

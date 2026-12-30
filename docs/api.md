@@ -4,6 +4,28 @@ The Tauri desktop starts an Axum API on a randomly assigned loopback port. The U
 
 All paths below are relative to that base URL. JSON requests use `Content-Type: application/json`.
 
+### Finding the base URL
+
+The desktop binds the API to `127.0.0.1` on an OS-assigned port, so the port changes between launches. The UI gets the URL by invoking the Tauri `api_base_url` command and sets `window.__NOTES_API__` during startup. In a development build, inspect `window.__NOTES_API__` in the desktop webview’s developer console and use that value as `API_BASE` for the examples below. This is a developer/debug access path, not a supported discovery mechanism for third-party programs or a documented interface in packaged builds. There is currently no CLI option, fixed port, or external discovery endpoint. Do not guess the port or expose the listener to the LAN.
+
+After setting the base URL, confirm the service is reachable and check library state:
+
+```sh
+export API_BASE='http://127.0.0.1:REPLACE_WITH_CURRENT_PORT'
+curl --fail "$API_BASE/api/health"
+curl --fail "$API_BASE/api/library"
+```
+
+`/api/health` returns `ok`. A library status of `{"open":false,"root":"..."}` means a library was remembered but is not active yet. Open it explicitly before searching:
+
+```sh
+curl --fail-with-body -X POST "$API_BASE/api/library/open" \
+  -H 'Content-Type: application/json' \
+  --data '{"path":"/absolute/path/to/your/library"}'
+```
+
+Use an absolute path in the native OS path format (for example, `C:\\Users\\Craig\\Notes` in JSON on Windows). Opening a library can take time because the current implementation walks and indexes its Markdown files.
+
 ## Health
 
 `GET /api/health` → `200 text/plain` with `ok`.
@@ -51,7 +73,7 @@ Only relative `.md` paths inside the selected library are accepted. Path travers
 
 | Parameter | Required | Meaning |
 | --- | --- | --- |
-| `q` | yes | SQLite FTS5 query. An empty/whitespace query returns `[]`. |
+| `q` | yes | SQLite FTS5 query over note title and body. The relative path is returned but is not itself full-text indexed. An empty/whitespace query returns `[]`. |
 | `folder` | no | Library-relative folder using `/`; includes notes in its nested subfolders. |
 | `tag` | no | Exact YAML frontmatter tag; case-insensitive. A leading `#` is ignored. |
 | `limit` | no | Maximum results, default 50, clamped to 1–100. |

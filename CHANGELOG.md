@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-30
+
 ### Added
 - Add an MIT license for the project source and documentation.
 - Show a startup/library loading state while the app checks and reads a selected library; show a visible error if desktop initialization fails.
@@ -20,5 +22,6 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or MCP adapter yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.1...HEAD
+[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.2...HEAD
+[0.1.0-alpha.2]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/csharp2a/local-first-markdown-notes/tree/v0.1.0-alpha.1

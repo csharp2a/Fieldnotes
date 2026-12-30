@@ -195,7 +195,10 @@ async fn saved_library_is_reported_pending_then_restored_on_request() {
     let status: Value =
         serde_json::from_slice(&to_bytes(status.into_body(), 64 * 1024).await.unwrap()).unwrap();
     assert_eq!(status["open"], false);
-    assert_eq!(status["root"], serde_json::json!(library));
+    assert_eq!(
+        status["root"],
+        serde_json::json!(fs::canonicalize(&library).unwrap())
+    );
 
     let not_open = restarted
         .clone()

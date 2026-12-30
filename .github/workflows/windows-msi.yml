@@ -35,6 +35,12 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Run Rust workspace tests
+        run: cargo test --workspace --locked
+
+      - name: Build MCP server
+        run: cargo build --release --locked -p notes-mcp
+
       - name: Install frontend dependencies
         working-directory: apps/desktop
         run: pnpm install --frozen-lockfile
@@ -47,6 +53,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: markdown-notes-windows-x64-msi
-          path: target/release/bundle/msi/*.msi
+          path: |
+            target/release/bundle/msi/*.msi
+            target/release/notes-mcp.exe
           if-no-files-found: error
           retention-days: 14

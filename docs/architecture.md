@@ -6,7 +6,7 @@ The baseline is now exercised in the Linux desktop slice, with a GitHub Actions 
 
 - **Desktop shell:** Tauri 2 for Linux and Windows. Tauri uses the platform webview; Linux requires WebKitGTK and Windows uses WebView2, so supported distro/runtime packaging must be tested.[1]
 - **UI:** shared TypeScript/React interface, responsive in browser and embedded in desktop.
-- **Core/API:** Rust library with a documented HTTP API. Desktop runs its own local API on loopback; the home server runs the same core/API on LAN/VPN behind username/password authentication.
+- **Core/API:** Rust library with a documented HTTP API. Desktop starts its local loopback API before restoring a saved library; indexing runs on a blocking worker so a slow cloud-backed filesystem does not prevent the UI from starting. The home server runs the same core/API on LAN/VPN behind username/password authentication.
 - **Search:** SQLite FTS5 index per desktop/server instance, stored outside the library and rebuildable from files. FTS5 supports full-text queries, ranking, and snippets.[2]
 - **OCR:** bundled Tesseract, English initially; run in background after image/PDF import. Preserve source files. Extract existing PDF text first and OCR image-only pages as needed. Tesseract recognizes many languages and common image formats; the bundled engine/data and PDF conversion dependencies still need cross-platform packaging tests.[3]
 - **MCP:** separate local stdio process calling the supported HTTP API; do not make MCP the core application boundary. The official Python SDK supports stdio and HTTP transports.[4]

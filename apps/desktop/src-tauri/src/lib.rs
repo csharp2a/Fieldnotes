@@ -1,8 +1,18 @@
-use std::net::TcpListener;
+use std::{net::TcpListener, path::PathBuf};
 use tauri::{Manager, State};
 
 struct ApiEndpoint {
     base_url: String,
+    manifest_path: PathBuf,
+    pid: u32,
+}
+
+impl Drop for ApiEndpoint {
+    fn drop(&mut self) {
+        if let Err(error) = notes_api::remove_endpoint_manifest(&self.manifest_path, self.pid) {
+            eprintln!("could not remove local API endpoint manifest: {error}");
+        }
+    }
 }
 
 #[tauri::command]
@@ -24,6 +34,17 @@ pub fn run() {
             let listener = TcpListener::bind("127.0.0.1:0")?;
             listener.set_nonblocking(true)?;
             let address = listener.local_addr()?;
+            let pid = std::process::id();
+            let base_url = format!("http://{address}");
+            let manifest_path = data_dir.join(format!("api-endpoint-{pid}.json"));
+            notes_api::write_endpoint_manifest(
+                &manifest_path,
+                &notes_api::ApiEndpointManifest {
+                    schema_version: 1,
+                    pid,
+                    base_url: base_url.clone(),
+                },
+            )?;
             tauri::async_runtime::spawn(async move {
                 let listener = tokio::net::TcpListener::from_std(listener)
                     .expect("running inside the Tauri async runtime");
@@ -32,7 +53,9 @@ pub fn run() {
                 }
             });
             app.manage(ApiEndpoint {
-                base_url: format!("http://{address}"),
+                base_url,
+                manifest_path,
+                pid,
             });
             Ok(())
         })

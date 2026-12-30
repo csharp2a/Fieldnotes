@@ -1,6 +1,6 @@
 # Local-first Markdown Notes
 
-A local-first note-taking system built around portable Markdown files and attachments. **Current status: alpha (`0.1.0-alpha.2`).** The desktop app includes Linux and Windows builds, local note operations, a folder-aware library, FTS5 search, GFM preview with Mermaid, and a loopback API. OCR, clipping, the LAN/phone service, and MCP remain planned work.
+A local-first note-taking system built around portable Markdown files and attachments. **Current status: alpha (`0.1.0-alpha.6`).** The desktop app includes Linux and Windows builds, local note operations, a folder-aware library, FTS5 search with folder/tag filters, GFM preview with Mermaid, a loopback API with a local endpoint-discovery file, and a local search-only stdio MCP server.
 
 ## Project principles
 
@@ -8,10 +8,10 @@ A local-first note-taking system built around portable Markdown files and attach
 - The user chooses the library folder. The app must not require a proprietary cloud service or paid subscription.
 - Linux and Windows desktop use must work offline. A responsive web interface serves phone access over LAN/VPN.
 - Search indexes and other derived data must be rebuildable from the library.
-- Provide a documented API and MCP integration; MCP should use the same supported API as other clients.
+- Provide a documented API and MCP integration with shared, consistent search semantics.
 - Prefer a polished, configurable interface with a useful landing page over a plugin-assembly experience.
 
-See [the product brief](docs/product-brief.md), [architecture baseline](docs/architecture.md), [local API](docs/api.md), [build and versioning](docs/building.md), [changelog](CHANGELOG.md), and [spike results](spikes/README.md). Architecture choices remain subject to the recorded validation risks.
+See [the product brief](docs/product-brief.md), [architecture baseline](docs/architecture.md), [local API and search reference](docs/api.md), [MCP setup and tool reference](docs/mcp.md), [build and versioning](docs/building.md), [changelog](CHANGELOG.md), and [spike results](spikes/README.md). Architecture choices remain subject to the recorded validation risks.
 
 ## License
 

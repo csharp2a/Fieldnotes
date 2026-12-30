@@ -44,7 +44,13 @@ impl Vault {
             "PRAGMA journal_mode = WAL;
              CREATE VIRTUAL TABLE IF NOT EXISTS note_fts USING fts5(
                  path UNINDEXED, title, body, tokenize='unicode61'
-             );",
+             );
+             CREATE TABLE IF NOT EXISTS note_tags (
+                 path TEXT NOT NULL,
+                 tag TEXT NOT NULL,
+                 PRIMARY KEY(path, tag)
+             );
+             CREATE INDEX IF NOT EXISTS note_tags_tag_idx ON note_tags(tag);",
         )?;
         let vault = Self {
             root,
@@ -110,25 +116,55 @@ impl Vault {
     }
 
     pub fn search(&self, query: &str) -> Result<Vec<SearchHit>, Box<dyn Error + Send + Sync>> {
+        self.search_filtered(query, None, None, 50)
+    }
+
+    pub fn search_filtered(
+        &self,
+        query: &str,
+        folder: Option<&str>,
+        tag: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<SearchHit>, Box<dyn Error + Send + Sync>> {
         if query.trim().is_empty() {
             return Ok(Vec::new());
         }
+        let folder_prefix = folder
+            .filter(|folder| !folder.trim().is_empty())
+            .map(normalize_folder_filter)
+            .transpose()?;
+        let tag = tag
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty())
+            .map(normalize_tag);
         self.reindex()?;
         let db = self
             .db
             .lock()
             .map_err(|_| io::Error::other("index lock poisoned"))?;
         let mut statement = db.prepare(
-            "SELECT path, title, snippet(note_fts, 2, '<mark>', '</mark>', '…', 20)
-             FROM note_fts WHERE note_fts MATCH ?1 ORDER BY rank LIMIT 50",
+            "SELECT note_fts.path, note_fts.title,
+                    snippet(note_fts, 2, '<mark>', '</mark>', '…', 20)
+             FROM note_fts
+             WHERE note_fts MATCH ?1
+               AND (?2 IS NULL OR substr(note_fts.path, 1, length(?2)) = ?2)
+               AND (?3 IS NULL OR EXISTS (
+                   SELECT 1 FROM note_tags
+                   WHERE note_tags.path = note_fts.path AND note_tags.tag = ?3
+               ))
+             ORDER BY rank
+             LIMIT ?4",
         )?;
-        let rows = statement.query_map([query], |row| {
-            Ok(SearchHit {
-                path: row.get(0)?,
-                title: row.get(1)?,
-                snippet: row.get(2)?,
-            })
-        })?;
+        let rows = statement.query_map(
+            params![query, folder_prefix, tag, limit.clamp(1, 100) as i64],
+            |row| {
+                Ok(SearchHit {
+                    path: row.get(0)?,
+                    title: row.get(1)?,
+                    snippet: row.get(2)?,
+                })
+            },
+        )?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
@@ -193,6 +229,7 @@ impl Vault {
             .map_err(|_| io::Error::other("index lock poisoned"))?;
         let transaction = db.transaction()?;
         transaction.execute("DELETE FROM note_fts", [])?;
+        transaction.execute("DELETE FROM note_tags", [])?;
         for path in paths {
             let content = fs::read_to_string(&path)?;
             let relative = to_relative_string(&self.root, &path);
@@ -201,10 +238,83 @@ impl Vault {
                 "INSERT INTO note_fts(path, title, body) VALUES (?1, ?2, ?3)",
                 params![relative, title.as_ref(), content],
             )?;
+            for tag in frontmatter_tags(&content) {
+                transaction.execute(
+                    "INSERT OR IGNORE INTO note_tags(path, tag) VALUES (?1, ?2)",
+                    params![relative, tag],
+                )?;
+            }
         }
         transaction.commit()?;
         Ok(())
     }
+}
+
+fn normalize_folder_filter(folder: &str) -> Result<String, Box<dyn Error + Send + Sync>> {
+    let folder = folder.trim();
+    if folder.is_empty()
+        || folder.starts_with('/')
+        || folder.contains('\\')
+        || folder
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+    {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid folder filter").into());
+    }
+    Ok(format!("{}/", folder.trim_end_matches('/')))
+}
+
+fn normalize_tag(tag: &str) -> String {
+    tag.trim().trim_start_matches('#').to_lowercase()
+}
+
+fn frontmatter_tags(content: &str) -> Vec<String> {
+    let mut lines = content.lines();
+    if lines.next().map(str::trim) != Some("---") {
+        return Vec::new();
+    }
+
+    let mut tags = Vec::new();
+    let mut reading_list = false;
+    for line in lines {
+        let line = line.trim();
+        if line == "---" {
+            break;
+        }
+        if let Some(value) = line.strip_prefix("tags:") {
+            reading_list = true;
+            let value = value.trim();
+            let value = value
+                .strip_prefix('[')
+                .and_then(|value| value.strip_suffix(']'))
+                .unwrap_or(value);
+            for tag in value.split(',').map(clean_frontmatter_tag) {
+                if !tag.is_empty() {
+                    tags.push(normalize_tag(&tag));
+                }
+            }
+        } else if reading_list {
+            if let Some(value) = line.strip_prefix("-") {
+                let tag = clean_frontmatter_tag(value);
+                if !tag.is_empty() {
+                    tags.push(normalize_tag(&tag));
+                }
+            } else if !line.is_empty() {
+                reading_list = false;
+            }
+        }
+    }
+    tags.sort();
+    tags.dedup();
+    tags
+}
+
+fn clean_frontmatter_tag(tag: &str) -> String {
+    tag.trim()
+        .trim_matches(['\'', '"'])
+        .trim()
+        .trim_start_matches('#')
+        .to_owned()
 }
 
 fn collect_notes(

@@ -1,13 +1,57 @@
-# Local API (desktop slice)
+# Local API
 
-The Tauri desktop starts an Axum API on a randomly assigned loopback port. The UI
-obtains its base URL through the Tauri `api_base_url` command. Do not expose this
-listener to a network interface. The current API has no authentication and is
-not suitable for a LAN server; a later server deployment must add authentication
-and transport security before binding beyond loopback.
+The Tauri desktop starts an Axum API on a randomly assigned loopback port. The UI obtains its base URL through the Tauri `api_base_url` command. Do not expose this listener to a network interface. The current API has no authentication and is not suitable for a LAN server; a later server deployment must add authentication and transport security before binding beyond loopback.
 
-All paths below are relative to that base URL. JSON requests use
-`Content-Type: application/json`.
+All paths below are relative to that base URL. JSON requests use `Content-Type: application/json`.
+
+### Finding the base URL
+
+The desktop binds the API only to `127.0.0.1` on an OS-assigned port. To make that changing port discoverable, each running desktop process writes a small JSON descriptor named `api-endpoint-<PID>.json` in Tauri’s application-data directory. The file has this schema:
+
+```json
+{
+  "schema_version": 1,
+  "pid": 1234,
+  "base_url": "http://127.0.0.1:43123"
+}
+```
+
+On Linux the directory is normally `${XDG_DATA_HOME:-$HOME/.local/share}/com.csharp2a.markdownnotes`; on Windows it is `%APPDATA%\com.csharp2a.markdownnotes`. Read a descriptor, then verify the endpoint with `GET /api/health` before using it. If more than one descriptor exists, try each and ignore any whose health check fails; a forced process termination can leave a stale file. A clean shutdown removes that process’s descriptor.
+
+Example on Linux with `jq` and `curl`:
+
+```sh
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/com.csharp2a.markdownnotes"
+unset API_BASE
+for manifest in "$DATA_DIR"/api-endpoint-*.json; do
+  [ -f "$manifest" ] || continue
+  API_BASE="$(jq -r 'select(.schema_version == 1) | .base_url' "$manifest")"
+  if curl --fail --silent --show-error --max-time 2 "$API_BASE/api/health" >/dev/null; then
+    export API_BASE
+    break
+  fi
+done
+: "${API_BASE:?Start Markdown Notes or check its API endpoint files}"
+```
+
+The descriptor contains no credentials. It is a local discovery aid, not a security token; the API remains unauthenticated and must not be exposed to a network interface. The endpoint is not guaranteed to survive an app restart. The file schema is versioned independently from the API’s future HTTP versioning.
+
+Check the service and library state before issuing requests:
+
+```sh
+curl --fail "$API_BASE/api/health"
+curl --fail "$API_BASE/api/library"
+```
+
+`/api/health` returns `ok`. A library status of `{"open":false,"root":"..."}` means a library was remembered but is not active yet. Open it explicitly before searching:
+
+```sh
+curl --fail-with-body -X POST "$API_BASE/api/library/open" \
+  -H 'Content-Type: application/json' \
+  --data '{"path":"/absolute/path/to/your/library"}'
+```
+
+Use an absolute path in the native OS path format (for example, `C:\\Users\\Craig\\Notes` in JSON on Windows). Opening a library can take time because the current implementation walks and indexes its Markdown files.
 
 ## Health
 
@@ -21,10 +65,7 @@ All paths below are relative to that base URL. JSON requests use
 {"open":false,"root":null}
 ```
 
-`POST /api/library/open` with `{"path":"/absolute/path/to/library"}` opens a
-local folder and rebuilds/uses the per-user search index outside the library.
-Returns `200` with `{"open":true,"root":"/canonical/path"}`. Invalid or
-non-directory paths return `400`.
+`POST /api/library/open` with `{"path":"/absolute/path/to/library"}` opens a local folder and rebuilds/uses the per-user search index outside the library. Returns `200` with `{"open":true,"root":"/canonical/path"}`. Invalid or non-directory paths return `400`.
 
 ## Notes
 
@@ -42,9 +83,7 @@ non-directory paths return `400`.
 {"expected_content":"old text","content":"new text"}
 ```
 
-A successful write returns `204 No Content`. If the on-disk file changed since
-it was read, the API leaves that version untouched, writes the submitted version
-to a sibling `*.conflict-<timestamp>.md` file, and returns `409`:
+A successful write returns `204 No Content`. If the on-disk file changed since it was read, the API leaves that version untouched, writes the submitted version to a sibling `*.conflict-<timestamp>.md` file, and returns `409`:
 
 ```json
 {
@@ -53,23 +92,94 @@ to a sibling `*.conflict-<timestamp>.md` file, and returns `409`:
 }
 ```
 
-Only relative `.md` paths inside the selected library are accepted. Path
-traversal and symlink escapes are rejected. Notes are UTF-8 text.
+Only relative `.md` paths inside the selected library are accepted. Path traversal and symlink escapes are rejected. Notes are UTF-8 text.
 
 ## Search
 
-`GET /api/search?q=antenna` → `200` with up to 50 ranked results:
+`GET /api/search` accepts these query parameters:
 
-```json
-[{"path":"Radio.md","title":"Radio","snippet":"...<mark>antenna</mark>..."}]
+| Parameter | Required | Meaning |
+| --- | --- | --- |
+| `q` | yes | SQLite FTS5 query over note title and body. The relative path is returned but is not itself full-text indexed. An empty/whitespace query returns `[]`. |
+| `folder` | no | Library-relative folder using `/`; includes notes in its nested subfolders. |
+| `tag` | no | Exact YAML frontmatter tag; case-insensitive. A leading `#` is ignored. |
+| `limit` | no | Maximum results, default 50, clamped to 1–100. |
+
+Example:
+
+```sh
+curl --get "$API_BASE/api/search" \
+  --data-urlencode 'q=antenna AND analyzer' \
+  --data-urlencode 'folder=Projects/Radio' \
+  --data-urlencode 'tag=ham-radio' \
+  --data-urlencode 'limit=20'
 ```
 
-The current implementation indexes note filename and body using SQLite FTS5.
-It re-scans/reindexes the library for a search; OCR, metadata filters, and saved
-searches are not part of this slice. Invalid FTS syntax returns `400`.
+A successful response is an array, ordered by FTS5 relevance:
 
-## Versioning and scope
+```json
+[
+  {
+    "path":"Projects/Radio/Bench.md",
+    "title":"Bench",
+    "snippet":"Notes for the <mark>antenna</mark> <mark>analyzer</mark> ..."
+  }
+]
+```
 
-This is an initial local API, not yet a stable compatibility contract. API
-versioning, pagination, attachment access, OCR text, authentication, and MCP
-adapter behavior remain to be designed before the phone/LAN service is exposed.
+`path` is relative to the selected library. `title` is derived from the Markdown filename. `snippet` is plain text with `<mark>` and `</mark>` delimiters around matching terms. Treat the snippet as text and render the match segments safely; do not pass it to an HTML injection sink. The desktop app parses these markers into text nodes and styled elements.
+
+### Query syntax
+
+Search uses SQLite FTS5 syntax, not GitHub code search or a custom query language:
+
+- `antenna` — match a term.
+- `antenna analyzer` — implicit AND (both terms).
+- `antenna AND analyzer`, `antenna OR analyzer`, `antenna NOT analyzer` — boolean operators; `NOT` is binary, e.g. `antenna NOT portable`.
+- `"field day"` — exact phrase.
+- `antenna*` — prefix match.
+- Parentheses group expressions, e.g. `(antenna OR dipole) AND analyzer`.
+
+If the query is malformed, the server returns `400` with a JSON error. Clients should URL-encode the whole query string; `curl --get --data-urlencode` does this correctly.
+
+### Folder filter
+
+Folder filters are relative to the opened library and use forward slashes on every platform. `folder=Projects` includes `Projects/Note.md` and `Projects/Radio/Note.md`, but not `Projects-old/Note.md`. Omit the parameter or pass an empty value to search all folders. Absolute paths, backslashes, empty path components, `.` and `..` are invalid and return `400`.
+
+### Tag filter
+
+Tags are read from YAML frontmatter at the beginning of each Markdown note. Supported forms are:
+
+```yaml
+---
+tags: [ham-radio, field-day]
+---
+```
+
+```yaml
+---
+tags:
+  - ham-radio
+  - field-day
+---
+```
+
+```yaml
+---
+tags: ham-radio
+---
+```
+
+Matching is exact, case-insensitive, and ignores a leading `#`. The `tag` filter does not match a tag mentioned only in the note body. Broader YAML features, nested metadata, and inline aliases are not interpreted in this alpha. Omit `tag` to disable the filter.
+
+### Errors and performance
+
+- `404` — no library is currently open.
+- `400` — malformed FTS5 syntax or invalid folder filter.
+- `500` — an unexpected index or filesystem failure.
+
+The current implementation scans and rebuilds the derived FTS/tag index on search. The index is local app data and rebuildable; Markdown remains canonical. Large or cloud-synced libraries can therefore take time, and results reflect files available to the local filesystem at query time. OCR text and saved searches are not included yet.
+
+## Versioning and security boundary
+
+This API is an initial local interface, not a stable external compatibility contract. It currently has no API version prefix. The desktop API listens on a random loopback port with no authentication; local programs running as the same user can discover the current URL from the process-specific endpoint manifest. The manifest does not grant access—the API itself still has no authentication. Do not expose it to LAN clients or configure a remote MCP client against it. Authentication, HTTP API versioning, pagination, attachment access, OCR text, and a LAN service remain future work.

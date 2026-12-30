@@ -9,15 +9,76 @@ use notes_core::{SaveOutcome, Vault};
 use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
-    path::PathBuf,
+    path::{Path as FsPath, PathBuf},
     sync::{Arc, RwLock},
 };
 use tower_http::cors::CorsLayer;
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct ApiEndpointManifest {
+    pub schema_version: u32,
+    pub pid: u32,
+    pub base_url: String,
+}
+
+pub fn write_endpoint_manifest(
+    path: &FsPath,
+    manifest: &ApiEndpointManifest,
+) -> std::io::Result<()> {
+    if manifest.schema_version != 1 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "unsupported API endpoint manifest version",
+        ));
+    }
+    let address = manifest
+        .base_url
+        .strip_prefix("http://")
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid API URL"))?
+        .parse::<std::net::SocketAddr>()
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid API URL"))?;
+    if !address.ip().is_loopback() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "API endpoint manifest must point to loopback",
+        ));
+    }
+
+    let parent = path.parent().unwrap_or_else(|| FsPath::new("."));
+    std::fs::create_dir_all(parent)?;
+    let temporary = path.with_extension(format!("json.{}.tmp", manifest.pid));
+    let bytes = serde_json::to_vec(manifest).map_err(std::io::Error::other)?;
+    std::fs::write(&temporary, bytes)?;
+    if path.exists() {
+        std::fs::remove_file(path)?;
+    }
+    if let Err(error) = std::fs::rename(&temporary, path) {
+        let _ = std::fs::remove_file(temporary);
+        return Err(error);
+    }
+    Ok(())
+}
+
+pub fn remove_endpoint_manifest(path: &FsPath, expected_pid: u32) -> std::io::Result<bool> {
+    let manifest = match std::fs::read(path) {
+        Ok(bytes) => {
+            serde_json::from_slice::<ApiEndpointManifest>(&bytes).map_err(std::io::Error::other)?
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if manifest.pid != expected_pid {
+        return Ok(false);
+    }
+    std::fs::remove_file(path)?;
+    Ok(true)
+}
 
 #[derive(Clone)]
 pub struct ApiState {
     index_path: Arc<PathBuf>,
     active: Arc<RwLock<Option<Arc<ActiveLibrary>>>>,
+    saved_root: Arc<RwLock<Option<PathBuf>>>,
 }
 
 struct ActiveLibrary {
@@ -56,6 +117,9 @@ struct SaveRequest {
 #[derive(Deserialize)]
 struct SearchQuery {
     q: String,
+    folder: Option<String>,
+    tag: Option<String>,
+    limit: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -78,10 +142,11 @@ struct ApiError {
 
 impl ApiState {
     pub fn new(index_path: PathBuf) -> Self {
-        let active = load_saved_library(&index_path);
+        let saved_root = load_saved_library_path(&index_path);
         Self {
             index_path: Arc::new(index_path),
-            active: Arc::new(RwLock::new(active)),
+            active: Arc::new(RwLock::new(None)),
+            saved_root: Arc::new(RwLock::new(saved_root)),
         }
     }
 }
@@ -90,15 +155,9 @@ fn saved_library_path(index_path: &std::path::Path) -> PathBuf {
     index_path.with_file_name("library-path")
 }
 
-fn load_saved_library(index_path: &PathBuf) -> Option<Arc<ActiveLibrary>> {
+fn load_saved_library_path(index_path: &std::path::Path) -> Option<PathBuf> {
     let saved = std::fs::read(saved_library_path(index_path)).ok()?;
-    let saved_root: PathBuf = serde_json::from_slice(&saved).ok()?;
-    let root = std::fs::canonicalize(saved_root).ok()?;
-    if !root.is_dir() {
-        return None;
-    }
-    let vault = Vault::open(&root, index_path).ok()?;
-    Some(Arc::new(ActiveLibrary { root, vault }))
+    serde_json::from_slice(&saved).ok()
 }
 
 fn save_library_root(
@@ -143,11 +202,14 @@ async fn library_status(State(state): State<ApiState>) -> impl IntoResponse {
                 root: Some(library.root.clone()),
             })
             .into_response(),
-            None => Json(LibraryStatus {
-                open: false,
-                root: None,
-            })
-            .into_response(),
+            None => match state.saved_root.read() {
+                Ok(root) => Json(LibraryStatus {
+                    open: false,
+                    root: root.clone(),
+                })
+                .into_response(),
+                Err(_) => internal_error("saved library state lock failed"),
+            },
         },
         Err(_) => internal_error("library state lock failed"),
     }
@@ -157,17 +219,38 @@ async fn open_library(
     State(state): State<ApiState>,
     Json(request): Json<OpenLibraryRequest>,
 ) -> impl IntoResponse {
-    let root = match std::fs::canonicalize(&request.path) {
-        Ok(root) if root.is_dir() => root,
-        Ok(_) => return bad_request("library path is not a directory"),
-        Err(err) => return bad_request(&format!("cannot open library: {err}")),
+    let index_path = state.index_path.as_ref().clone();
+    let opened = match tokio::task::spawn_blocking(move || {
+        let root = std::fs::canonicalize(&request.path)
+            .map_err(|err| format!("cannot open library: {err}"))?;
+        if !root.is_dir() {
+            return Err("library path is not a directory".to_owned());
+        }
+        let vault = Vault::open(&root, index_path)
+            .map_err(|err| format!("cannot initialize library index: {err}"))?;
+        Ok::<_, String>((root, vault))
+    })
+    .await
+    {
+        Ok(Ok(opened)) => opened,
+        Ok(Err(error)) if error == "library path is not a directory" => {
+            return bad_request(&error);
+        }
+        Ok(Err(error)) if error.starts_with("cannot open library:") => {
+            return bad_request(&error);
+        }
+        Ok(Err(error)) => return internal_error(&error),
+        Err(error) => {
+            return internal_error(&format!("library initialization task failed: {error}"));
+        }
     };
-    let vault = match Vault::open(&root, state.index_path.as_path()) {
-        Ok(vault) => vault,
-        Err(err) => return internal_error(&format!("cannot initialize library index: {err}")),
-    };
+    let (root, vault) = opened;
     if let Err(err) = save_library_root(&state.index_path, &root) {
         return internal_error(&format!("cannot save library selection: {err}"));
+    }
+    match state.saved_root.write() {
+        Ok(mut saved_root) => *saved_root = Some(root.clone()),
+        Err(_) => return internal_error("saved library state lock failed"),
     }
     match state.active.write() {
         Ok(mut active) => {
@@ -246,7 +329,12 @@ async fn search_notes(
     let Some(library) = active_library(&state) else {
         return not_found("no library is open");
     };
-    match library.vault.search(&query.q) {
+    match library.vault.search_filtered(
+        &query.q,
+        query.folder.as_deref(),
+        query.tag.as_deref(),
+        query.limit.unwrap_or(50),
+    ) {
         Ok(hits) => Json(
             hits.into_iter()
                 .map(|hit| SearchResponseHit {
@@ -257,7 +345,9 @@ async fn search_notes(
                 .collect::<Vec<_>>(),
         )
         .into_response(),
-        Err(err) if is_bad_query(&*err) => bad_request(&format!("invalid search query: {err}")),
+        Err(err) if is_bad_query(&*err) || is_bad_path(&*err) => {
+            bad_request(&format!("invalid search query or filter: {err}"))
+        }
         Err(err) => internal_error(&format!("search failed: {err}")),
     }
 }

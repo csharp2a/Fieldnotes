@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "crates/notes-core",
   "crates/notes-api",
+  "crates/notes-mcp",
   "apps/desktop/src-tauri",
 ]
 

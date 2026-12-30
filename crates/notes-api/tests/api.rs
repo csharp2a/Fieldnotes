@@ -61,6 +61,82 @@ async fn local_api_opens_library_lists_notes_and_searches_markdown() {
     assert_eq!(hits[0]["title"], "Radio");
 }
 
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn slow_search_refresh_does_not_block_health_requests() {
+    use std::{
+        io::Write,
+        process::Command,
+        sync::mpsc,
+        thread,
+        time::{Duration, Instant},
+    };
+
+    let temp = tempfile::tempdir().unwrap();
+    let library = temp.path().join("library");
+    fs::create_dir_all(&library).unwrap();
+    let note = library.join("Slow.md");
+    fs::write(&note, "initial content").unwrap();
+    let app = router(ApiState::new(temp.path().join("state/index.sqlite3")));
+    let opened = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"path": library}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened.status(), StatusCode::OK);
+
+    fs::remove_file(&note).unwrap();
+    assert!(Command::new("mkfifo").arg(&note).status().unwrap().success());
+    let (writer_ready, ready) = mpsc::channel();
+    let writer = thread::spawn(move || {
+        writer_ready.send(()).unwrap();
+        let mut fifo = fs::OpenOptions::new().write(true).open(note).unwrap();
+        thread::sleep(Duration::from_millis(800));
+        fifo.write_all(b"needle").unwrap();
+    });
+    ready.recv().unwrap();
+
+    let search_app = app.clone();
+    let search = tokio::spawn(async move {
+        search_app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/search?q=needle")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    });
+    let health_app = app.clone();
+    let started = Instant::now();
+    let health = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        health_app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    });
+
+    let response = health.await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(started.elapsed() < Duration::from_millis(500));
+    let _ = search.await.unwrap();
+    writer.join().unwrap();
+}
+
 #[tokio::test]
 async fn opening_a_nested_library_lists_only_notes_below_that_root() {
     let temp = tempfile::tempdir().unwrap();

@@ -7,6 +7,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Planned
 - Follow with OCR/document search, home/settings polish, LAN phone access, and web capture as described in [the product brief](docs/product-brief.md).
 
+## [0.1.0-alpha.7] - 2026-12-30
+
+### Fixed
+- Treat a bare single-word search as a token-prefix query so `elastic` finds indexed text such as `Elasticsearch` in the UI, HTTP API, and MCP tool.
+
+### Changed
+- Bump the alpha version to `0.1.0-alpha.7` (Windows MSI numeric version `0.1.0.7`).
+
 ## [0.1.0-alpha.6] - 2026-12-30
 
 ### Added
@@ -53,10 +61,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Add GitHub Actions builds for Linux Debian/AppImage packages and the Windows x64 MSI.
 
 ### Known limitations
-- No OCR, web clipping, phone web service, or MCP adapter yet.
+- No OCR, web clipping, phone web service, or broader MCP note operations yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.6...HEAD
+[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.7...HEAD
+[0.1.0-alpha.7]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.6...v0.1.0-alpha.7
 [0.1.0-alpha.6]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.5...v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.3...v0.1.0-alpha.4

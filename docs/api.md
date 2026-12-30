@@ -133,8 +133,8 @@ A successful response is an array, ordered by FTS5 relevance:
 
 Search uses SQLite FTS5 syntax, not GitHub code search or a custom query language:
 
-- `antenna` — match a term.
-- `antenna analyzer` — implicit AND (both terms).
+- `antenna` — a plain single alphanumeric word is treated as a token-prefix search (`antenna*`). For example, `elastic` matches `Elasticsearch`; use a quoted one-word phrase such as `"elastic"` when exact-token matching is intended.
+- `antenna analyzer` — implicit AND (both terms); multi-term queries are passed to FTS5 unchanged.
 - `antenna AND analyzer`, `antenna OR analyzer`, `antenna NOT analyzer` — boolean operators; `NOT` is binary, e.g. `antenna NOT portable`.
 - `"field day"` — exact phrase.
 - `antenna*` — prefix match.

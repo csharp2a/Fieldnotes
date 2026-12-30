@@ -21,7 +21,7 @@ The app uses Semantic Versioning with prerelease identifiers. Keep the same app 
 - Production crates in `crates/*/Cargo.toml`
 - Matching local-package entries in the root `Cargo.lock`
 
-Use versions such as `0.1.0-alpha.6` while alpha behavior is changing. Windows MSI requires a numeric four-part ProductVersion, so `bundle.windows.wix.version` maps this alpha to `0.1.0.6`; increase its final field for each subsequent alpha build. Keep spike snapshots independent. When cutting a version, update `CHANGELOG.md`, commit the version change, verify both platform workflows, and then tag the same commit as `v<version>`. Do not mark an alpha as stable.
+Use versions such as `0.1.0-alpha.8` while alpha behavior is changing. Windows MSI requires a numeric four-part ProductVersion, so `bundle.windows.wix.version` maps this alpha to `0.1.0.8`; increase its final field for each subsequent alpha build. Keep spike snapshots independent. When cutting a version, update `CHANGELOG.md`, commit the version change, verify both platform workflows, and then tag the same commit as `v<version>`. Do not mark an alpha as stable.
 
 ## Local development
 

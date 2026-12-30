@@ -155,8 +155,9 @@ impl Vault {
              ORDER BY rank
              LIMIT ?4",
         )?;
+        let fts_query = normalize_search_query(query);
         let rows = statement.query_map(
-            params![query, folder_prefix, tag, limit.clamp(1, 100) as i64],
+            params![fts_query, folder_prefix, tag, limit.clamp(1, 100) as i64],
             |row| {
                 Ok(SearchHit {
                     path: row.get(0)?,
@@ -247,6 +248,15 @@ impl Vault {
         }
         transaction.commit()?;
         Ok(())
+    }
+}
+
+fn normalize_search_query(query: &str) -> String {
+    let trimmed = query.trim();
+    if !trimmed.is_empty() && trimmed.chars().all(char::is_alphanumeric) {
+        format!("{trimmed}*")
+    } else {
+        query.to_owned()
     }
 }
 

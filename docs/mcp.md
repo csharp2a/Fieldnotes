@@ -83,8 +83,8 @@ When no notes match, `count` is `0` and `results` is an empty array. Search fail
 
 | Intent | Query |
 | --- | --- |
-| One term | `antenna` |
-| Both terms | `antenna AND analyzer` |
+| One term | `antenna` (automatically matches token prefixes, like `elastic` → `Elasticsearch`; quote it for exact-token matching) |
+| Both terms | `antenna AND analyzer` (multi-term FTS5 query passed unchanged) |
 | Either term | `antenna OR dipole` |
 | Phrase | `"field day"` |
 | Prefix | `antenna*` |

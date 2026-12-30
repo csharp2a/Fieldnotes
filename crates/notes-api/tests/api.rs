@@ -13,7 +13,11 @@ async fn local_api_opens_library_lists_notes_and_searches_markdown() {
     let temp = tempfile::tempdir().unwrap();
     let library = temp.path().join("library");
     fs::create_dir_all(&library).unwrap();
-    fs::write(library.join("Radio.md"), "Antenna analyzer notes").unwrap();
+    fs::write(
+        library.join("Radio.md"),
+        "Antenna analyzer Elasticsearch notes",
+    )
+    .unwrap();
     let app = router(ApiState::new(temp.path().join("state/index.sqlite3")));
 
     let opened = app
@@ -49,6 +53,35 @@ async fn local_api_opens_library_lists_notes_and_searches_markdown() {
         .oneshot(
             Request::builder()
                 .uri("/api/search?q=analyzer")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(found.status(), StatusCode::OK);
+    let hits: Vec<Value> =
+        serde_json::from_slice(&to_bytes(found.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["title"], "Radio");
+
+    let prefix_match = router(ApiState::new(temp.path().join("state/prefix.sqlite3")));
+    let opened = prefix_match
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"path": library}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened.status(), StatusCode::OK);
+    let found = prefix_match
+        .oneshot(
+            Request::builder()
+                .uri("/api/search?q=elastic")
                 .body(Body::empty())
                 .unwrap(),
         )

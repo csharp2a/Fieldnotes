@@ -5,7 +5,17 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Planned
-- Prioritize polished search next and add the MCP adapter against the stable search API; follow with OCR/document search, home/settings polish, LAN phone access, and web capture as described in [the product brief](docs/product-brief.md).
+- Follow with OCR/document search, home/settings polish, LAN phone access, and web capture as described in [the product brief](docs/product-brief.md).
+
+## [0.1.0-alpha.5] - 2026-12-30
+
+### Added
+- Add search filters for library-relative folders and exact frontmatter tags, ranked snippets, and a responsive desktop search panel.
+- Add a local stdio MCP server exposing `search_notes` with the same FTS5 and filter behavior.
+- Document the search API, FTS5 query syntax, frontmatter tags, MCP configuration, and security boundaries.
+
+### Changed
+- Bump the alpha version to `0.1.0-alpha.5` (Windows MSI numeric version `0.1.0.5`).
 
 ## [0.1.0-alpha.4] - 2026-12-30
 
@@ -36,7 +46,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or MCP adapter yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.4...HEAD
+[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.5...HEAD
+[0.1.0-alpha.5]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.1...v0.1.0-alpha.2

@@ -57,6 +57,9 @@ struct SaveRequest {
 #[derive(Deserialize)]
 struct SearchQuery {
     q: String,
+    folder: Option<String>,
+    tag: Option<String>,
+    limit: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -266,7 +269,12 @@ async fn search_notes(
     let Some(library) = active_library(&state) else {
         return not_found("no library is open");
     };
-    match library.vault.search(&query.q) {
+    match library.vault.search_filtered(
+        &query.q,
+        query.folder.as_deref(),
+        query.tag.as_deref(),
+        query.limit.unwrap_or(50),
+    ) {
         Ok(hits) => Json(
             hits.into_iter()
                 .map(|hit| SearchResponseHit {
@@ -277,7 +285,9 @@ async fn search_notes(
                 .collect::<Vec<_>>(),
         )
         .into_response(),
-        Err(err) if is_bad_query(&*err) => bad_request(&format!("invalid search query: {err}")),
+        Err(err) if is_bad_query(&*err) || is_bad_path(&*err) => {
+            bad_request(&format!("invalid search query or filter: {err}"))
+        }
         Err(err) => internal_error(&format!("search failed: {err}")),
     }
 }

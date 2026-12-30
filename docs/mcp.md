@@ -1,0 +1,97 @@
+# MCP server
+
+The `notes-mcp` executable is a local Model Context Protocol (MCP) server using the standard input/output (stdio) transport. It exposes one read-only tool, `search_notes`, and calls the same `notes-core` search implementation as the desktop API. It does not open an HTTP listener, send note contents to a hosted service, or modify the library.
+
+## Build or obtain the executable
+
+Use the GitHub Actions artifacts; this project’s release builds are not built locally. The Linux artifact contains `notes-mcp` alongside the Debian and AppImage installers. The Windows artifact contains `notes-mcp.exe` alongside the MSI. See [build instructions](building.md) for downloading workflow artifacts. The standalone executable requires a compatible runtime environment only as provided by its OS binary; keep the executable in a stable local path.
+
+The MCP server requires the absolute path to the Markdown library as its first command-line argument. It opens the directory directly and builds an in-memory, derived FTS/tag index. It does not read the desktop app's selected-library setting. If the configured path is on OneDrive or another delayed filesystem, initial and subsequent searches may take time because the shared core currently rescans the library for each search.
+
+## Configure an MCP client
+
+Use the client’s local/stdio server configuration and set the command to the executable’s absolute path. Pass the library path as one argument; do not put the library path into the command string or shell-quote it as part of a combined string.
+
+### Example JSON configuration (Linux)
+
+```json
+{
+  "mcpServers": {
+    "markdown-notes": {
+      "command": "/home/your-user/.local/bin/notes-mcp",
+      "args": ["/home/your-user/Notes"]
+    }
+  }
+}
+```
+
+### Example JSON configuration (Windows)
+
+```json
+{
+  "mcpServers": {
+    "markdown-notes": {
+      "command": "C:\\Users\\YourName\\AppData\\Local\\MarkdownNotes\\notes-mcp.exe",
+      "args": ["C:\\Users\\YourName\\OneDrive\\Notes"]
+    }
+  }
+}
+```
+
+Configuration file location and field names differ among MCP clients. Preserve the same `command` and `args` semantics when translating this example. Use a path visible to the MCP host process. On Windows, JSON requires escaped backslashes as shown; many client UIs accept ordinary Windows paths in separate fields.
+
+The server speaks MCP over stdio. Do not start it as a shell command that captures or redirects stdout: stdout is reserved for protocol messages. Diagnostics are written to stderr. The client should launch one process and keep it alive for its MCP session.
+
+## Tool: `search_notes`
+
+The tool accepts the same search fields as `GET /api/search`:
+
+```json
+{
+  "q": "antenna AND analyzer",
+  "folder": "Projects/Radio",
+  "tag": "ham-radio",
+  "limit": 20
+}
+```
+
+- `q` (required): SQLite FTS5 query.
+- `folder` (optional): library-relative folder using `/`; includes nested folders.
+- `tag` (optional): exact YAML frontmatter tag; case-insensitive, ignores a leading `#`.
+- `limit` (optional): defaults to 50 and is clamped from 1 to 100.
+
+The tool returns JSON as MCP text content:
+
+```json
+{
+  "count": 1,
+  "results": [
+    {
+      "path": "Projects/Radio/Bench.md",
+      "title": "Bench",
+      "snippet": "Notes for the <mark>antenna</mark> <mark>analyzer</mark> ..."
+    }
+  ]
+}
+```
+
+When no notes match, `count` is `0` and `results` is an empty array. Search failures are returned as JSON text with an `error` field; malformed FTS syntax and invalid folder paths are errors, not empty matches. MCP clients should show those errors to the user rather than silently treating them as no results. As with the HTTP API, render snippet match markers safely as text segments, not as untrusted HTML.
+
+### FTS5 query examples
+
+| Intent | Query |
+| --- | --- |
+| One term | `antenna` |
+| Both terms | `antenna AND analyzer` |
+| Either term | `antenna OR dipole` |
+| Phrase | `"field day"` |
+| Prefix | `antenna*` |
+| Grouping | `(antenna OR dipole) AND analyzer` |
+
+The FTS5 syntax is implemented by SQLite; it is not a natural-language query parser. If users enter literal punctuation or malformed operators, surface the error and let them adjust the query. Consult [the API search reference](api.md#search) for full filter, frontmatter, syntax, and error details.
+
+## Security and privacy
+
+The server has read-only search behavior and reads only the library directory passed on its command line. It does not require credentials or an external service. The executable inherits the MCP client's OS permissions, so configure it only with a library you intend that client to read. MCP clients and any connected model may receive note snippets; local transport alone does not prevent a client from sending tool results to a remote model provider. Review the client’s data handling and model configuration before connecting sensitive libraries.
+
+This alpha server provides only search. It cannot list, read, edit, create, delete, or move notes through MCP. It is a stdio process, not a network service, and must not be configured as an HTTP/SSE endpoint. The MCP tool schema and result format may change before the API is declared stable.

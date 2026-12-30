@@ -45,6 +45,9 @@ jobs:
       - name: Run Rust workspace tests
         run: cargo test --workspace --locked
 
+      - name: Build MCP server
+        run: cargo build --release --locked -p notes-mcp
+
       - name: Install frontend dependencies
         working-directory: apps/desktop
         run: pnpm install --frozen-lockfile
@@ -60,5 +63,6 @@ jobs:
           path: |
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
+            target/release/notes-mcp
           if-no-files-found: error
           retention-days: 14

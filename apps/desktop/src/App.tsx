@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -43,6 +43,28 @@ function NoteRow({ note, activePath, depth = 0, onOpen }: { note: NoteRef; activ
   const parent = note.path.includes("/") ? note.path.split("/").slice(0, -1).join(" / ") : "Markdown note";
   return <button className={`note-row tree-note ${activePath === note.path ? "active" : ""}`} style={{ paddingLeft: 11 + depth * 14 }} onClick={() => onOpen(note.path)}>
     <span className="note-icon">▤</span><span className="note-row-copy"><strong>{name}</strong><small>{parent}</small></span>
+  </button>;
+}
+
+function HighlightedSnippet({ snippet }: { snippet: string }) {
+  const parts: ReactNode[] = [];
+  const marker = /<mark>([\s\S]*?)<\/mark>/g;
+  let offset = 0;
+  for (const match of snippet.matchAll(marker)) {
+    const index = match.index ?? 0;
+    if (index > offset) parts.push(snippet.slice(offset, index));
+    parts.push(<mark key={index}>{match[1]}</mark>);
+    offset = index + match[0].length;
+  }
+  if (offset < snippet.length) parts.push(snippet.slice(offset));
+  return <span className="search-snippet">{parts}</span>;
+}
+
+function SearchResultRow({ hit, activePath, onOpen }: { hit: SearchHit; activePath: string | undefined; onOpen: (path: string) => void }) {
+  return <button className={`search-result ${activePath === hit.path ? "active" : ""}`} onClick={() => onOpen(hit.path)}>
+    <span className="search-result-title">{hit.title}</span>
+    <small className="search-result-path">{hit.path}</small>
+    <HighlightedSnippet snippet={hit.snippet} />
   </button>;
 }
 
@@ -110,7 +132,10 @@ function App() {
   const [active, setActive] = useState<Note | null>(null);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
+  const [folderFilter, setFolderFilter] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [loadingLibrary, setLoadingLibrary] = useState(true);
@@ -166,7 +191,7 @@ function App() {
       setLibrary(status);
       setNotes(await api<NoteRef[]>("/api/notes"));
       setRecentPaths(readRecents(status.root));
-      setActive(null); setDraft(""); setHits(null); setMessage("");
+      setActive(null); setDraft(""); setHits(null); setQuery(""); setFolderFilter(""); setTagFilter(""); setMessage("");
     } catch (error) { setMessage(String(error)); }
     finally { setBusy(false); setLoadingLibrary(false); }
   };
@@ -198,12 +223,33 @@ function App() {
     finally { setBusy(false); }
   };
 
-  const search = async (value: string) => {
-    setQuery(value);
-    if (!value.trim()) { setHits(null); return; }
-    try { setHits(await api<SearchHit[]>(`/api/search?q=${encodeURIComponent(value)}`)); }
-    catch (error) { setMessage(String(error)); }
-  };
+  useEffect(() => {
+    const value = query.trim();
+    if (!library.open || !value) {
+      setHits(null);
+      setSearching(false);
+      return;
+    }
+    const controller = new AbortController();
+    setSearching(true);
+    const timer = window.setTimeout(async () => {
+      const params = new URLSearchParams({ q: value });
+      if (folderFilter) params.set("folder", folderFilter);
+      if (tagFilter.trim()) params.set("tag", tagFilter.trim());
+      setMessage("");
+      try {
+        setHits(await api<SearchHit[]>(`/api/search?${params}`, { signal: controller.signal }));
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setHits([]);
+          setMessage(String(error));
+        }
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
+      }
+    }, 180);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [query, folderFilter, tagFilter, library.open]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -221,6 +267,14 @@ function App() {
     return next;
   });
   const folderTree = useMemo(() => buildFolderTree(notes), [notes]);
+  const searchFolders = useMemo(() => {
+    const folders = new Set<string>();
+    for (const note of notes) {
+      const parts = note.path.split("/").slice(0, -1);
+      for (let index = 1; index <= parts.length; index += 1) folders.add(parts.slice(0, index).join("/"));
+    }
+    return [...folders].sort((a, b) => a.localeCompare(b));
+  }, [notes]);
   const recentNotes = recentPaths.map((path) => notes.find((note) => note.path === path)).filter((note): note is NoteRef => !!note);
   const dashboardNotes = recentNotes.length ? recentNotes : notes.slice(0, 4);
 
@@ -237,15 +291,22 @@ function App() {
         <div><span className="eyebrow">PERSONAL LIBRARY</span><h1>Fieldnotes</h1></div>
         <button className="icon-button" title="Open a library" onClick={openLibrary}>＋</button>
       </header>
-      <label className="search-box"><span>⌕</span><input className="search-input" value={query} onChange={(e) => void search(e.target.value)} placeholder="Search your notes"/><kbd>Ctrl K</kbd></label>
-      <div className="section-heading"><span>{hits ? "SEARCH RESULTS" : "YOUR NOTES"}</span><span>{hits?.length ?? notes.length}</span></div>
+      <label className="search-box"><span>⌕</span><input className="search-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your notes" aria-label="Search your notes"/><kbd>Ctrl K</kbd></label>
+      {query.trim() && <div className="search-filters" aria-label="Search filters">
+        <select aria-label="Filter by folder" value={folderFilter} onChange={(event) => setFolderFilter(event.target.value)}>
+          <option value="">All folders</option>
+          {searchFolders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}
+        </select>
+        <input aria-label="Filter by tag" value={tagFilter} onChange={(event) => setTagFilter(event.target.value)} placeholder="Tag (optional)" />
+      </div>}
+      <div className="section-heading"><span>{query.trim() ? "SEARCH RESULTS" : "YOUR NOTES"}</span><span>{searching ? "…" : hits?.length ?? notes.length}</span></div>
       <nav className="note-list" aria-label="Notes">
-        {hits ? hits.map(({ path }) => <NoteRow key={path} note={{ path }} activePath={active?.path} onOpen={(notePath) => void openNote(notePath)} />) : <>
+        {hits !== null ? hits.map((hit) => <SearchResultRow key={hit.path} hit={hit} activePath={active?.path} onOpen={(notePath) => void openNote(notePath)} />) : <>
           {folderTree.notes.map((note) => <NoteRow key={note.path} note={note} activePath={active?.path} onOpen={(notePath) => void openNote(notePath)} />)}
           {folderTree.folders.map((folder) => <FolderBranch key={folder.path} folder={folder} depth={0} expanded={expandedFolders} activePath={active?.path} toggle={toggleFolder} onOpen={(notePath) => void openNote(notePath)} />)}
         </>}
         {library.open && notes.length === 0 && <div className="empty-list">No Markdown notes yet.</div>}
-        {hits && hits.length === 0 && <div className="empty-list">No matching notes.</div>}
+        {hits !== null && hits.length === 0 && !searching && <div className="empty-list">No matching notes. Try a shorter query or clear a filter.</div>}
       </nav>
       <footer className="library-footer"><span className="status-dot" />{library.root ? <span className="library-root" title={library.root}>{library.root.split(/[\\/]/).pop()}</span> : <span>No library open</span>}<button onClick={openLibrary}>Change</button></footer>
     </section>

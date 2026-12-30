@@ -89,6 +89,27 @@ async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     Ok(())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::open_vault;
+    use std::path::PathBuf;
+
+    #[test]
+    fn missing_library_is_rejected_without_creating_a_directory() {
+        let root = std::env::temp_dir().join(format!(
+            "notes-mcp-missing-library-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        assert!(!root.exists());
+        assert!(open_vault(&PathBuf::from(&root)).is_err());
+        assert!(!root.exists());
+    }
+}
+
 #[tokio::main]
 async fn main() {
     if let Err(error) = run().await {

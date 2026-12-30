@@ -9,7 +9,7 @@ use notes_core::{SaveOutcome, Vault};
 use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, RwLock},
 };
 use tower_http::cors::CorsLayer;
@@ -92,7 +92,7 @@ fn saved_library_path(index_path: &std::path::Path) -> PathBuf {
     index_path.with_file_name("library-path")
 }
 
-fn load_saved_library_path(index_path: &Path) -> Option<PathBuf> {
+fn load_saved_library_path(index_path: &std::path::Path) -> Option<PathBuf> {
     let saved = std::fs::read(saved_library_path(index_path)).ok()?;
     serde_json::from_slice(&saved).ok()
 }

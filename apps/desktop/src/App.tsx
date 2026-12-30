@@ -265,7 +265,7 @@ function App() {
     </section>
     {loadingLibrary && <div className="loading-overlay" role="status" aria-live="polite">
       <span className="loading-spinner" aria-hidden="true" />
-      <div><strong>Opening your library…</strong><p>OneDrive may take a moment to make files available.</p></div>
+      <div><strong>Loading your library…</strong><p>This may take several minutes depending on your storage.</p></div>
     </div>}
   </main>;
 }

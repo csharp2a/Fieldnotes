@@ -64,7 +64,56 @@ Build a polished personal knowledge and document system that combines the solid,
 4. Search note text and show useful results.
 5. Exercise the same core note operations through a documented API.
 
-The vertical slice should validate file behavior, offline desktop operation, search, and API boundaries. Add the MCP adapter early against that API; expand to OCR, clipping, and broader UI polish after the file/API boundary is proven.
+## Delivery roadmap
+
+### Phase 0 — Alpha foundation and reliability (in progress)
+
+- Complete the current startup fix: initialize the UI/API before restoring and indexing a saved library, and keep the loading state visible for slow storage.
+- Validate Linux and Windows installers; test first launch, reopen, save, and library selection on both platforms, including delayed or unavailable storage.
+- Protect note data: verify folder scoping, save behavior, external-change handling, conflict preservation, and rebuildable indexes.
+- Keep packaging/version metadata, changelog, and CI builds aligned. Do not claim a release until the matching GitHub workflows pass.
+
+### Phase 1 — Search experience (next)
+
+- Turn the current local FTS search into a polished global-search workflow with clear focus/keyboard behavior, useful snippets, ranking, and a good no-results state.
+- Add practical filters for folders and tags. Keep query syntax documented; add advanced operators and saved searches after the common workflow is solid.
+- Verify searches against nested folders, Unicode, common punctuation, large libraries, and index rebuilds. Search must never escape the selected library root.
+- Keep the loopback API documented and usable. Once the search endpoints/queries are settled, provide a concrete MCP adapter over that stable API in this phase rather than making MCP the only automation surface.
+
+### Phase 2 — OCR and document search
+
+- Add background OCR for images and image-only PDF pages; extract embedded PDF text first where available.
+- Index extracted text without modifying originals, expose processing/error state, and make OCR matches distinguishable in search results.
+- Verify cross-platform packaging, language-data footprint, cancellation/retry behavior, and useful results on representative scans before calling OCR complete.
+
+### Phase 3 — Polished home and preferences
+
+- Build a clean landing page with recent notes and useful, configurable launch actions.
+- Add a dedicated settings page with practical preferences, starting with system/light/dark theme selection.
+- Keep the first-run experience usable with defaults; settings should clarify behavior, not become a setup tax.
+
+### Phase 4 — LAN web access for phones
+
+- Add a home-server mode and responsive browser UI for reading, searching, editing, and capturing notes over LAN/VPN.
+- Add local authentication and secure session handling; do not expose the service publicly by default.
+- Define behavior for the server’s local library replica and its index. Keep the desktop app useful offline.
+
+### Phase 5 — Capture and integrations
+
+- Add web clipping to readable Markdown with source URL/date and downloaded attachments.
+- Keep the documented API aligned with new capture capabilities and add integration coverage as workflows expand.
+- Add quick capture, templates, backlinks, and task/reminder workflows when the underlying note and sync/conflict behavior is dependable.
+
+## Beta exit criteria
+
+Move from alpha to beta when the agreed core workflows are complete and repeatably usable—not when every roadmap item is finished:
+
+- Linux and Windows installs launch, update, and reopen reliably; slow storage shows progress rather than a blank or stuck window.
+- Notes and attachments remain portable, folder-scoped, and recoverable; save, external-edit, conflict, and index-rebuild behavior is tested.
+- Search is polished and dependable for Markdown content, and OCR text is searchable for supported images/PDFs.
+- The landing page and basic settings (including theme selection) are usable without configuration.
+- The intended phone-access path is usable over LAN/VPN with authentication, or explicitly deferred from the beta promise before the beta label is applied.
+- Both GitHub platform workflows pass for the exact commit being called beta; release notes and known limitations are current.
 
 ## Explicit non-goals for the first implementation slice
 

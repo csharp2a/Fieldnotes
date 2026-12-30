@@ -5,7 +5,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Planned
-- Add a dedicated settings page with practical preferences, including system/light/dark theme selection.
+- Prioritize polished search next and add the MCP adapter against the stable search API; follow with OCR/document search, home/settings polish, LAN phone access, and web capture as described in [the product brief](docs/product-brief.md).
 
 ## [0.1.0-alpha.4] - 2026-12-30
 

@@ -4,8 +4,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Fixed
+- Watch library files to refresh the derived search index after external edits, reconcile periodically as a fallback, and refresh the open desktop note/search results; preserve unsaved local edits and open the resulting conflict copy after save rather than silently replacing either version or leaving repeated saves to create duplicate copies.
+
 ### Changed
-- Realign the delivery roadmap with actual status: Phase 0 reliability remains the current gate; Phase 1 search is partially delivered; OCR is in review with hosted builds passing but runtime validation outstanding; the alpha.9 landing page is delivered ahead of sequence, while settings remain.
+- Realign the delivery roadmap with actual status: Phase 0 reliability remains the current gate; Phase 1 search is partially delivered; OCR is implemented on `main` with installed-app runtime validation outstanding; the alpha.9 landing page is delivered ahead of sequence, while settings remain.
 
 ## [0.1.0-alpha.10] - 2026-12-31
 

@@ -95,6 +95,62 @@ async fn local_api_opens_library_lists_notes_and_searches_markdown() {
 }
 
 #[tokio::test]
+async fn external_note_changes_are_reindexed_without_a_search_request() {
+    use rusqlite::Connection;
+    use std::time::{Duration, Instant};
+
+    let temp = tempfile::tempdir().unwrap();
+    let library = temp.path().join("library");
+    fs::create_dir_all(&library).unwrap();
+    let note = library.join("Radio.md");
+    fs::write(&note, "originalmarker radio notes").unwrap();
+    let index_path = temp.path().join("state/index.sqlite3");
+    let app = router(ApiState::new(index_path.clone()));
+    let opened = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"path": library}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened.status(), StatusCode::OK);
+
+    let index = Connection::open(index_path).unwrap();
+    fs::write(&note, "externalmarker radio notes").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        let count: i64 = index
+            .query_row(
+                "SELECT count(*) FROM note_fts WHERE note_fts MATCH ?1",
+                ["externalmarker"],
+                |row| row.get(0),
+            )
+            .unwrap();
+        if count == 1 || Instant::now() >= deadline {
+            assert_eq!(
+                count, 1,
+                "external content should be indexed without a query"
+            );
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let old_count: i64 = index
+        .query_row(
+            "SELECT count(*) FROM note_fts WHERE note_fts MATCH ?1",
+            ["originalmarker"],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(old_count, 0);
+}
+
+#[tokio::test]
 async fn opening_a_nested_library_lists_only_notes_below_that_root() {
     let temp = tempfile::tempdir().unwrap();
     let outer = temp.path().join("OneDrive");

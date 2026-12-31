@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { classifyExternalNoteChange } from "./external-note-sync.mjs";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { join } from "@tauri-apps/api/path";
@@ -83,6 +84,13 @@ function FolderBranch({ folder, depth, expanded, activePath, toggle, onOpen }: {
   </div>;
 }
 
+class ApiRequestError extends Error {
+  constructor(message: string, readonly conflictFile?: string) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
 const api = async <T,>(url: string, init?: RequestInit): Promise<T> => {
   const response = await fetch(`${window.__NOTES_API__}${url}`, {
     ...init,
@@ -91,7 +99,10 @@ const api = async <T,>(url: string, init?: RequestInit): Promise<T> => {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const conflict = body.conflict_file ? ` Preserved as ${body.conflict_file}.` : "";
-    throw new Error(`${body.error ?? `Request failed (${response.status})`}${conflict}`);
+    throw new ApiRequestError(
+      `${body.error ?? `Request failed (${response.status})`}${conflict}`,
+      typeof body.conflict_file === "string" ? body.conflict_file : undefined,
+    );
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
@@ -214,6 +225,17 @@ function App() {
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [preview, setPreview] = useState(true);
   const dirty = active !== null && draft !== active.content;
+  const activeRef = useRef(active);
+  const draftRef = useRef(draft);
+  const queryRef = useRef(query);
+  const folderFilterRef = useRef(folderFilter);
+  const tagFilterRef = useRef(tagFilter);
+
+  useEffect(() => { activeRef.current = active; }, [active]);
+  useEffect(() => { draftRef.current = draft; }, [draft]);
+  useEffect(() => { queryRef.current = query; }, [query]);
+  useEffect(() => { folderFilterRef.current = folderFilter; }, [folderFilter]);
+  useEffect(() => { tagFilterRef.current = tagFilter; }, [tagFilter]);
 
   const refreshLibrary = useCallback(async () => {
     setLoadingLibrary(true);
@@ -237,6 +259,49 @@ function App() {
     finally { setLoadingLibrary(false); }
   }, []);
   useEffect(() => { void refreshLibrary(); }, [refreshLibrary]);
+
+  useEffect(() => {
+    if (!library.open) return;
+    let refreshing = false;
+    const timer = window.setInterval(async () => {
+      if (refreshing) return;
+      refreshing = true;
+      const current = activeRef.current;
+      try {
+        setNotes(await api<NoteRef[]>("/api/notes"));
+        if (current) {
+          const path = encodeURIComponent(current.path).replace(/%2F/gi, "/");
+          const diskNote = await api<Note>(`/api/notes/${path}`);
+          const latest = activeRef.current;
+          if (latest?.path === current.path) {
+            const change = classifyExternalNoteChange(latest.content, draftRef.current, diskNote.content);
+            if (change === "reload") {
+              activeRef.current = diskNote;
+              draftRef.current = diskNote.content;
+              setActive(diskNote);
+              setDraft(diskNote.content);
+              setMessage("Reloaded changes made outside the app.");
+            } else if (change === "preserve-local") {
+              setMessage("This note changed on disk. Your unsaved edits are preserved; saving will create a conflict copy.");
+            }
+          }
+        }
+
+        const search = queryRef.current.trim();
+        if (search) {
+          const params = new URLSearchParams({ q: search });
+          if (folderFilterRef.current) params.set("folder", folderFilterRef.current);
+          if (tagFilterRef.current.trim()) params.set("tag", tagFilterRef.current.trim());
+          setHits(await api<SearchHit[]>(`/api/search?${params}`));
+        }
+      } catch (error) {
+        setMessage(`Could not refresh library changes: ${String(error)}`);
+      } finally {
+        refreshing = false;
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [library.open]);
 
   const discardIfDirty = () => !dirty || window.confirm("Discard unsaved changes?");
   const recordRecent = (path: string) => {
@@ -307,7 +372,15 @@ function App() {
       setNotes(await api<NoteRef[]>("/api/notes"));
       setMessage("Saved");
     } catch (error) {
-      setMessage(String(error));
+      if (error instanceof ApiRequestError && error.conflictFile) {
+        const conflictNote = { path: error.conflictFile, content: draft };
+        setActive(conflictNote);
+        setDraft(draft);
+        recordRecent(error.conflictFile);
+        setMessage(`Your edits were saved as ${error.conflictFile}; the disk version remains in the original note.`);
+      } else {
+        setMessage(String(error));
+      }
       try { setNotes(await api<NoteRef[]>("/api/notes")); } catch { /* retain the current list */ }
     }
     finally { setBusy(false); }

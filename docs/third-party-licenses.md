@@ -1,10 +1,8 @@
 # Third-party software and licenses
 
-Markdown Notes is licensed under the MIT License; see [`LICENSE`](../LICENSE). The project also uses the open-source software listed below. Each component remains under its own license, and applicable copyright and license notices must be preserved when redistributing it.
+Markdown Notes is licensed under the MIT License; see [`LICENSE`](../LICENSE). The project uses the open-source software listed below. Each component remains under its own license, and applicable copyright/license notices must be preserved when redistributing it. This is a short manual inventory, not a generated transitive-dependency report.
 
 ## Application dependencies
-
-The application uses these direct third-party dependencies:
 
 | Software | Use | License |
 |---|---|---|
@@ -14,6 +12,7 @@ The application uses these direct third-party dependencies:
 | Serde and Serde JSON | Serialization | MIT OR Apache-2.0 |
 | rusqlite / SQLite | Local search index and storage | MIT (rusqlite); SQLite is public domain |
 | rmcp | Model Context Protocol server | Apache-2.0 |
+| Rust `notify` crate (8.2.2) | Filesystem notifications for external library changes | CC0-1.0 |
 | `pdfium-render` | Rust interface to PDFium for PDF text/rasterization | MIT OR Apache-2.0 |
 | `image` | PNG encoding of rendered PDF pages for OCR | MIT OR Apache-2.0 |
 
@@ -53,3 +52,5 @@ This short list covers direct application dependencies, bundled OCR/PDF componen
 - [`tessdata_fast` license](https://github.com/tesseract-ocr/tessdata_fast/blob/88169441a5a6de8aa40939d709b3db1ab4270774/LICENSE)
 - [PDFium binary release](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium%2F8244)
 - [PDFium upstream license](https://pdfium.googlesource.com/pdfium/+/refs/heads/main/LICENSE)
+
+The project source is MIT-licensed. This list is maintained by hand and does not replace upstream license texts or constitute legal advice.

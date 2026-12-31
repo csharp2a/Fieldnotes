@@ -88,7 +88,7 @@ Build a polished personal knowledge and document system that combines the solid,
 
 ### Phase 3 — Polished home and preferences
 
-- Build a clean landing page with recent notes and useful, configurable launch actions.
+- Implement a clean landing page with recent notes and launch actions for search, note creation, and switching libraries in alpha 0.1.0-alpha.9.
 - Add a dedicated settings page with practical preferences, starting with system/light/dark theme selection.
 - Keep the first-run experience usable with defaults; settings should clarify behavior, not become a setup tax.
 

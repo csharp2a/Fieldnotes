@@ -11,7 +11,7 @@ A local-first note-taking system built around portable Markdown files and attach
 - Provide a documented API and MCP integration with shared, consistent search semantics.
 - Prefer a polished, configurable interface with a useful landing page over a plugin-assembly experience.
 
-See [the product brief](docs/product-brief.md), [architecture baseline](docs/architecture.md), [local API and search reference](docs/api.md), [MCP setup and tool reference](docs/mcp.md), [build and versioning](docs/building.md), [changelog](CHANGELOG.md), and [spike results](spikes/README.md). Architecture choices remain subject to the recorded validation risks.
+See [the product brief](docs/product-brief.md), [architecture baseline](docs/architecture.md), [local API and search reference](docs/api.md), [MCP setup and tool reference](docs/mcp.md), [third-party software and license inventory](docs/third-party-licenses.md), [build and versioning](docs/building.md), [changelog](CHANGELOG.md), and [spike results](spikes/README.md). Architecture choices remain subject to the recorded validation risks.
 
 ## License
 

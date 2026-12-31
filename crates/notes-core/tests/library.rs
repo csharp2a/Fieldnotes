@@ -90,6 +90,42 @@ fn note_paths_cannot_escape_the_library() {
     assert!(vault.read_note("../secret.md").is_err());
 }
 
+struct StubAttachmentExtractor;
+
+impl notes_core::AttachmentTextExtractor for StubAttachmentExtractor {
+    fn extract_text(
+        &self,
+        _path: &std::path::Path,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        Ok("recognized OCR attachment text".to_owned())
+    }
+}
+
+#[test]
+fn search_indexes_ocr_text_for_images_without_modifying_the_image() {
+    let temp = tempfile::tempdir().unwrap();
+    let vault_path = temp.path().join("vault");
+    fs::create_dir_all(&vault_path).unwrap();
+    let image = vault_path.join("Scanned label.png");
+    let original = b"not really a PNG; the stub extractor makes this test deterministic";
+    fs::write(&image, original).unwrap();
+
+    let vault = Vault::open_with_extractor(
+        &vault_path,
+        temp.path().join("index.sqlite3"),
+        std::sync::Arc::new(StubAttachmentExtractor),
+    )
+    .unwrap();
+
+    let hits = vault.search("recognized").unwrap();
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].path, "Scanned label.png");
+    assert_eq!(hits[0].title, "Scanned label");
+    assert!(hits[0].snippet.contains("<mark>recognized</mark>"));
+    assert_eq!(fs::read(image).unwrap(), original);
+}
+
 #[cfg(unix)]
 #[test]
 fn save_through_library_symlink_cannot_write_outside_root() {

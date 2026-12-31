@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- Add basic documentation of direct third-party software, platform runtimes, and their licenses in [the third-party license notes](docs/third-party-licenses.md).
+
 ## [0.1.0-alpha.9] - 2026-12-30
 
 ### Added

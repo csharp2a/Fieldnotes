@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Changed
+- Realign the delivery roadmap with actual status: Phase 0 reliability remains the current gate; Phase 1 search is partially delivered; OCR is in review with hosted builds passing but runtime validation outstanding; the alpha.9 landing page is delivered ahead of sequence, while settings remain.
+
 ## [0.1.0-alpha.10] - 2026-12-31
 
 ### Added

@@ -398,7 +398,7 @@ fn start_library_monitor(
         }
     };
 
-    thread::spawn(move || {
+    drop(thread::spawn(move || {
         loop {
             match event_rx.recv_timeout(Duration::from_secs(30)) {
                 Ok(()) => {
@@ -413,7 +413,7 @@ fn start_library_monitor(
                 eprintln!("cannot refresh library index {}: {error}", root.display());
             }
         }
-    });
+    }));
 
     (watcher, keepalive)
 }

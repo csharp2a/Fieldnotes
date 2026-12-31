@@ -82,7 +82,7 @@ Build a polished personal knowledge and document system that combines the solid,
 ### Phase 2 — OCR and document search (implementation in review; not complete)
 
 - OCR for supported images and PDFs is implemented on `feat/ocr-search` and proposed in PR #4. The implementation extracts embedded PDF text first and OCRs image-only pages; it keeps originals unchanged and caches derived text separately.
-- Linux and Windows GitHub Actions passed for PR #4’s current head, including tests and package builds. This verifies compilation/tests and artifact production, not correct behavior in installed desktop apps.
+- Linux and Windows GitHub Actions passed for the OCR implementation commit `52cdd97`, including tests and package builds. The current PR head adds documentation only. This verifies compilation/tests and artifact production, not correct behavior in installed desktop apps.
 - Still needed before calling the phase complete: install and exercise both packages; verify packaged resource lookup and OCR on representative image/scanned-PDF files; confirm readable-PDF text extraction, search-result opening/snippets, and failure/retry behavior. Surface OCR processing/error state and distinguish OCR matches in results if these are not sufficiently visible in the installed app.
 
 ### Phase 3 — Polished home and preferences (partially delivered ahead of sequence)

@@ -107,6 +107,7 @@ async fn external_note_changes_are_reindexed_without_a_search_request() {
     let index_path = temp.path().join("state/index.sqlite3");
     let app = router(ApiState::new(index_path.clone()));
     let opened = app
+        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")

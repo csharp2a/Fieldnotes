@@ -94,7 +94,7 @@ impl TesseractPdfiumExtractor {
         let document = pdfium.load_pdf_from_file(path, None)?;
         let mut pages = Vec::new();
         for page in document.pages().iter() {
-            let embedded = page.text().all();
+            let embedded = page.text()?.all();
             if !embedded.trim().is_empty() {
                 pages.push(embedded);
                 continue;

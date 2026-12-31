@@ -126,6 +126,75 @@ function readRecents(root: string | null): string[] {
   catch { return []; }
 }
 
+type HomeViewProps = {
+  notes: NoteRef[];
+  recentNotes: NoteRef[];
+  dashboardNotes: NoteRef[];
+  libraryRoot: string | null;
+  onNewNote: () => void;
+  onOpenLibrary: () => void;
+  onOpenNote: (path: string) => void;
+  onSearch: () => void;
+};
+
+function HomeView({ notes, recentNotes, dashboardNotes, libraryRoot, onNewNote, onOpenLibrary, onOpenNote, onSearch }: HomeViewProps) {
+  const featured = recentNotes[0] ?? notes[0];
+  const libraryName = libraryRoot?.split(/[\\/]/).filter(Boolean).pop() ?? "Your library";
+  const titleOf = (path: string) => path.split(/[\\/]/).pop()?.replace(/\.md$/i, "") ?? path;
+  const featuredTitle = featured ? titleOf(featured.path) : "";
+  const folderOf = (path: string) => {
+    const parts = path.split(/[\\/]/);
+    return parts.length > 1 ? parts.slice(0, -1).join(" / ") : "Library root";
+  };
+  const visibleNotes = dashboardNotes.slice(0, 4);
+
+  return <section className="home-view landing-view">
+    <header className="landing-heading">
+      <div>
+        <span className="eyebrow">YOUR LIBRARY</span>
+        <h2>Good to have you back.</h2>
+        <p>Your notes are right where you left them.</p>
+      </div>
+      <div className="landing-actions">
+        <button className="landing-search-button" onClick={onSearch}>Search notes <kbd>Ctrl K</kbd></button>
+        <button className="primary-button" onClick={onNewNote}>＋ New note</button>
+      </div>
+    </header>
+
+    <section className="landing-hero" aria-label="Library overview">
+      <div className="landing-hero-copy">
+        <span className="landing-eyebrow"><span className="landing-live-dot" /> LOCAL LIBRARY</span>
+        <h3>{recentNotes.length ? "Pick up where you left off." : notes.length ? "A few notes to get started." : "A clean page awaits."}</h3>
+        <p>{recentNotes.length ? `Continue with ${featuredTitle} or choose another note below.` : notes.length ? "Here are the notes in your library. Open one to build your recent list." : "Create your first note. It will be saved as a plain Markdown file in this library."}</p>
+        <button className="landing-continue" onClick={() => featured ? onOpenNote(featured.path) : onNewNote()}>
+          {recentNotes.length ? `Continue: ${featuredTitle}` : featured ? `Open: ${titleOf(featured.path)}` : "Create your first note"}<span aria-hidden="true">↗</span>
+        </button>
+      </div>
+      <div className="landing-library-panel">
+        <div className="landing-dial" aria-hidden="true"><span>{notes.length.toString().padStart(2, "0")}</span></div>
+        <div className="landing-library-meta">
+          <span className="landing-eyebrow">NOTES IN LIBRARY</span>
+          <strong>{notes.length} <small>{notes.length === 1 ? "note" : "notes"}</small></strong>
+          <span className="landing-library-name" title={libraryRoot ?? undefined}>{libraryName}</span>
+        </div>
+        <button className="landing-library-change" onClick={onOpenLibrary}>Choose another folder <span aria-hidden="true">↗</span></button>
+      </div>
+    </section>
+
+    <div className="landing-section-heading">
+      <div><h3>{recentNotes.length ? "Recently opened" : "Your notes"}</h3><p>{recentNotes.length ? "The notes you’ve been working in." : "Open a note to start building your recent list."}</p></div>
+      <span>{visibleNotes.length} shown</span>
+    </div>
+    {visibleNotes.length ? <div className="landing-note-list">
+      {visibleNotes.map((note, index) => <button className="landing-note" key={note.path} onClick={() => onOpenNote(note.path)}>
+        <span className="landing-note-index">{String(index + 1).padStart(2, "0")}</span>
+        <span className="landing-note-copy"><strong>{titleOf(note.path)}</strong><small>{folderOf(note.path)}</small></span>
+        <span className="landing-note-open">Open <i aria-hidden="true">↗</i></span>
+      </button>)}
+    </div> : <div className="landing-empty"><span aria-hidden="true">✳</span><div><strong>This library is empty—for now.</strong><p>Your first note will be an ordinary Markdown file you can open anywhere.</p></div><button className="landing-continue" onClick={onNewNote}>Create a note <span aria-hidden="true">↗</span></button></div>}
+  </section>;
+}
+
 function App() {
   const [library, setLibrary] = useState<Library>({ open: false, root: null });
   const [notes, setNotes] = useState<NoteRef[]>([]);
@@ -178,6 +247,11 @@ function App() {
     setActive({ path: "Untitled.md", content: "" });
     setDraft("# Untitled\n\n");
     setMessage("");
+  };
+
+  const showHome = () => {
+    if (!discardIfDirty()) return;
+    setActive(null); setDraft(""); setHits(null); setQuery(""); setFolderFilter(""); setTagFilter(""); setMessage("");
   };
 
   const openLibrary = async () => {
@@ -281,8 +355,8 @@ function App() {
   return <main className="app-shell">
     <aside className="rail">
       <div className="brand-mark" aria-label="Fieldnotes">F<span>.</span></div>
-      <button className="rail-button selected" title="Library" aria-label="Library">▤</button>
-      <button className="rail-button" title="Recent notes" aria-label="Recent notes" onClick={() => { setHits(null); setQuery(""); }}>◷</button>
+      <button className={`rail-button ${active ? "" : "selected"}`} title="Home" aria-label="Home" onClick={showHome}>▤</button>
+      <button className="rail-button" title="Search notes" aria-label="Search notes" onClick={() => document.querySelector<HTMLInputElement>(".search-input")?.focus()}>⌕</button>
       <div className="rail-spacer" />
       <div className="avatar">C</div>
     </aside>
@@ -321,7 +395,7 @@ function App() {
       </section> : active ? <section className={`editor-layout ${preview ? "with-preview" : ""}`}>
         <div className="editor-column"><div className="editor-meta"><span>MARKDOWN EDITOR</span><span>{draft.length.toLocaleString()} characters</span></div><textarea aria-label="Markdown editor" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} /></div>
         {preview && <article className="preview-column"><div className="editor-meta"><span>LIVE PREVIEW</span><span>GFM</span></div><div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code({ className, children, ...props }) { const language = /language-(\w+)/.exec(className ?? "")?.[1]; if (language === "mermaid") return <Mermaid source={String(children).replace(/\n$/, "")} />; return <code className={className} {...props}>{children}</code>; } }}>{withoutYamlFrontmatter(draft)}</ReactMarkdown></div></article>}
-      </section> : <section className="home-view"><div className="home-heading"><div><span className="eyebrow">YOUR DESK</span><h2>Good to have you back.</h2><p>Pick up where you left off, or make a little room for a new thought.</p></div><button className="primary-button" onClick={startNewNote}>＋ New note</button></div><div className="home-grid"><div className="home-feature"><div className="feature-top"><span>RECENTLY IN THE STACK</span><span>✦</span></div><div className="feature-content"><div className="feature-symbol">◌</div><h3>{notes.length ? "Your ideas, in one place." : "A fresh page."}</h3><p>{notes.length ? `${notes.length} Markdown ${notes.length === 1 ? "note" : "notes"} in this library. Open one to continue.` : "Start with a note, and let the useful things gather here."}</p><button onClick={() => recentNotes[0] ? void openNote(recentNotes[0].path) : notes[0] ? void openNote(notes[0].path) : startNewNote()}>{recentNotes.length ? "Continue reading" : notes.length ? "Open a note" : "Create a note"} <span>↗</span></button></div></div><div className="home-side"><div className="stat-card"><span>IN THIS LIBRARY</span><strong>{notes.length.toString().padStart(2, "0")}</strong><small>Markdown notes</small></div><div className="tip-card"><span className="tip-icon">⌘</span><div><strong>Make it yours</strong><p>Keep your files on disk, exactly where you want them.</p></div></div></div></div><div className="recent-heading"><span>{recentNotes.length ? "RECENT NOTES" : "A FEW NOTES"}</span><button onClick={() => setHits(null)}>See all</button></div><div className="recent-grid">{dashboardNotes.map((note) => <button className="recent-card" key={note.path} onClick={() => void openNote(note.path)}><span className="recent-note-icon">▤</span><strong>{note.path.split(/[\\/]/).pop()?.replace(/\.md$/i, "")}</strong><small>{note.path}</small><span className="recent-arrow">↗</span></button>)}</div></section>}
+      </section> : <HomeView notes={notes} recentNotes={recentNotes} dashboardNotes={dashboardNotes} libraryRoot={library.root} onNewNote={startNewNote} onOpenLibrary={() => void openLibrary()} onOpenNote={(path) => void openNote(path)} onSearch={() => document.querySelector<HTMLInputElement>(".search-input")?.focus()} />}
       {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")}>×</button></div>}
     </section>
     {loadingLibrary && <div className="loading-overlay" role="status" aria-live="polite">

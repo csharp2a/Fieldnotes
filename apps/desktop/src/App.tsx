@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { classifyExternalNoteChange } from "./external-note-sync.mjs";
+import { nextSearchFocusIndex } from "./search-navigation.mjs";
+import { isSearchNoResults, isSearchApiError } from "./search-state.mjs";
+import { runStartupRefreshOnce } from "./startup-refresh.mjs";
+import { loadSavedSearches, makeSavedSearch, removeSavedSearch, savedSearchesStorageKey, upsertSavedSearch, type SavedSearch } from "./saved-searches.mjs";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { join } from "@tauri-apps/api/path";
@@ -63,8 +67,8 @@ function HighlightedSnippet({ snippet }: { snippet: string }) {
   return <span className="search-snippet">{parts}</span>;
 }
 
-function SearchResultRow({ hit, activePath, onOpen }: { hit: SearchHit; activePath: string | undefined; onOpen: (hit: SearchHit) => void }) {
-  return <button className={`search-result ${activePath === hit.path ? "active" : ""}`} onClick={() => onOpen(hit)}>
+function SearchResultRow({ hit, activePath, index, buttonRef, onKeyDown, onOpen }: { hit: SearchHit; activePath: string | undefined; index: number; buttonRef: (node: HTMLButtonElement | null) => void; onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => void; onOpen: (hit: SearchHit) => void }) {
+  return <button ref={buttonRef} className={`search-result ${activePath === hit.path ? "active" : ""}`} onKeyDown={(event) => onKeyDown(event, index)} onClick={() => onOpen(hit)}>
     <span className="search-result-title">{hit.title}</span>
     <small className="search-result-path">{hit.path}</small>
     <HighlightedSnippet snippet={hit.snippet} />
@@ -218,6 +222,9 @@ function App() {
   const [tagFilter, setTagFilter] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const [selectedSavedSearchId, setSelectedSavedSearchId] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [loadingLibrary, setLoadingLibrary] = useState(true);
@@ -230,6 +237,9 @@ function App() {
   const queryRef = useRef(query);
   const folderFilterRef = useRef(folderFilter);
   const tagFilterRef = useRef(tagFilter);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchResultRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const startupRefreshRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => { activeRef.current = active; }, [active]);
   useEffect(() => { draftRef.current = draft; }, [draft]);
@@ -258,7 +268,11 @@ function App() {
     } catch (error) { setMessage(String(error)); }
     finally { setLoadingLibrary(false); }
   }, []);
-  useEffect(() => { void refreshLibrary(); }, [refreshLibrary]);
+  useEffect(() => { void runStartupRefreshOnce(startupRefreshRef, refreshLibrary); }, [refreshLibrary]);
+  useEffect(() => {
+    setSavedSearches(loadSavedSearches(window.localStorage, library.root));
+    setSelectedSavedSearchId("");
+  }, [library.root]);
 
   useEffect(() => {
     if (!library.open) return;
@@ -292,7 +306,16 @@ function App() {
           const params = new URLSearchParams({ q: search });
           if (folderFilterRef.current) params.set("folder", folderFilterRef.current);
           if (tagFilterRef.current.trim()) params.set("tag", tagFilterRef.current.trim());
-          setHits(await api<SearchHit[]>(`/api/search?${params}`));
+          try {
+            setHits(await api<SearchHit[]>(`/api/search?${params}`));
+          } catch (error) {
+            if (isSearchApiError(error)) {
+              setHits([]);
+              setSearchError(String(error));
+            } else {
+              setMessage(`Could not refresh library changes: ${String(error)}`);
+            }
+          }
         }
       } catch (error) {
         setMessage(`Could not refresh library changes: ${String(error)}`);
@@ -391,10 +414,12 @@ function App() {
     if (!library.open || !value) {
       setHits(null);
       setSearching(false);
+      setSearchError("");
       return;
     }
     const controller = new AbortController();
     setSearching(true);
+    setSearchError("");
     const timer = window.setTimeout(async () => {
       const params = new URLSearchParams({ q: value });
       if (folderFilter) params.set("folder", folderFilter);
@@ -404,8 +429,10 @@ function App() {
         setHits(await api<SearchHit[]>(`/api/search?${params}`, { signal: controller.signal }));
       } catch (error) {
         if (!controller.signal.aborted) {
+          const searchMessage = String(error);
           setHits([]);
-          setMessage(String(error));
+          setSearchError(searchMessage);
+          setMessage(searchMessage);
         }
       } finally {
         if (!controller.signal.aborted) setSearching(false);
@@ -414,10 +441,78 @@ function App() {
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, folderFilter, tagFilter, library.open]);
 
+  const focusSearch = () => searchInputRef.current?.focus();
+  const clearSearch = () => {
+    setQuery("");
+    setFolderFilter("");
+    setTagFilter("");
+    setHits(null);
+    setSearchError("");
+    setSelectedSavedSearchId("");
+    setMessage("");
+  };
+  const saveCurrentSearch = () => {
+    if (!library.root || !query.trim()) return;
+    const search = makeSavedSearch(query, folderFilter, tagFilter);
+    const next = upsertSavedSearch(savedSearches, search);
+    try {
+      window.localStorage.setItem(savedSearchesStorageKey(library.root), JSON.stringify(next));
+      setSavedSearches(next);
+      setSelectedSavedSearchId(search.id);
+      setMessage("Search saved on this device.");
+    } catch (error) {
+      setMessage(`Could not save search locally: ${String(error)}`);
+    }
+  };
+  const applySavedSearch = (id: string) => {
+    setSelectedSavedSearchId(id);
+    const search = savedSearches.find((saved) => saved.id === id);
+    if (!search) return;
+    setQuery(search.query);
+    setFolderFilter(search.folder);
+    setTagFilter(search.tag);
+  };
+  const deleteSavedSearch = () => {
+    if (!library.root || !selectedSavedSearchId) return;
+    const next = removeSavedSearch(savedSearches, selectedSavedSearchId);
+    try {
+      window.localStorage.setItem(savedSearchesStorageKey(library.root), JSON.stringify(next));
+      setSavedSearches(next);
+      setSelectedSavedSearchId("");
+      setMessage("Saved search removed.");
+    } catch (error) {
+      setMessage(`Could not update saved searches: ${String(error)}`);
+    }
+  };
+  const handleSearchInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape" && (query || folderFilter || tagFilter)) {
+      event.preventDefault();
+      clearSearch();
+      return;
+    }
+    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && hits?.length) {
+      event.preventDefault();
+      const index = nextSearchFocusIndex(event.key, -1, hits.length);
+      searchResultRefs.current[index]?.focus();
+    }
+  };
+  const handleSearchResultKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      focusSearch();
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const nextIndex = nextSearchFocusIndex(event.key, currentIndex, hits?.length ?? 0);
+    if (nextIndex < 0) focusSearch();
+    else searchResultRefs.current[nextIndex]?.focus();
+  };
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); void save(); }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); document.querySelector<HTMLInputElement>(".search-input")?.focus(); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); focusSearch(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -445,7 +540,7 @@ function App() {
     <aside className="rail">
       <div className="brand-mark" aria-label="Fieldnotes">F<span>.</span></div>
       <button className={`rail-button ${active ? "" : "selected"}`} title="Home" aria-label="Home" onClick={showHome}>▤</button>
-      <button className="rail-button" title="Search notes" aria-label="Search notes" onClick={() => document.querySelector<HTMLInputElement>(".search-input")?.focus()}>⌕</button>
+      <button className="rail-button" title="Search notes" aria-label="Search notes" onClick={() => focusSearch()}>⌕</button>
       <div className="rail-spacer" />
       <div className="avatar">C</div>
     </aside>
@@ -454,22 +549,36 @@ function App() {
         <div><span className="eyebrow">PERSONAL LIBRARY</span><h1>Fieldnotes</h1></div>
         <button className="icon-button" title="Open a library" onClick={openLibrary}>＋</button>
       </header>
-      <label className="search-box"><span>⌕</span><input className="search-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your notes" aria-label="Search your notes"/><kbd>Ctrl K</kbd></label>
+      <label className="search-box"><span aria-hidden="true">⌕</span><input ref={searchInputRef} className="search-input" value={query} onChange={(event) => { setQuery(event.target.value); setSelectedSavedSearchId(""); }} onKeyDown={handleSearchInputKeyDown} placeholder="Search your notes" aria-label="Search your notes" aria-keyshortcuts="Control+K Meta+K" aria-describedby="search-status"/><kbd>Ctrl K</kbd></label>
       {query.trim() && <div className="search-filters" aria-label="Search filters">
-        <select aria-label="Filter by folder" value={folderFilter} onChange={(event) => setFolderFilter(event.target.value)}>
+        <select aria-label="Filter by folder" value={folderFilter} onChange={(event) => { setFolderFilter(event.target.value); setSelectedSavedSearchId(""); }}>
           <option value="">All folders</option>
           {searchFolders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}
         </select>
-        <input aria-label="Filter by tag" value={tagFilter} onChange={(event) => setTagFilter(event.target.value)} placeholder="Tag (optional)" />
+        <input aria-label="Filter by tag" value={tagFilter} onChange={(event) => { setTagFilter(event.target.value); setSelectedSavedSearchId(""); }} placeholder="Tag (optional)" />
       </div>}
-      <div className="section-heading"><span>{query.trim() ? "SEARCH RESULTS" : "YOUR NOTES"}</span><span>{searching ? "…" : hits?.length ?? notes.length}</span></div>
-      <nav className="note-list" aria-label="Notes">
-        {hits !== null ? hits.map((hit) => <SearchResultRow key={hit.path} hit={hit} activePath={active?.path} onOpen={(result) => void openSearchHit(result)} />) : <>
+      {query.trim() && <details className="search-help">
+        <summary>Query syntax</summary>
+        <p>Words combine with AND. Use OR, binary NOT, quotes for phrases, parentheses for grouping, and a trailing * for a prefix. Example: <code>(antenna OR dipole) AND analyzer</code>. Punctuation is treated as a word separator, so queries such as <code>C++</code> may match broadly.</p>
+      </details>}
+      {library.open && (query.trim() || savedSearches.length > 0) && <div className="saved-search-tools" aria-label="Saved searches">
+        {savedSearches.length > 0 && <select aria-label="Saved searches" value={selectedSavedSearchId} onChange={(event) => applySavedSearch(event.target.value)}>
+          <option value="">Saved searches…</option>
+          {savedSearches.map((saved) => <option key={saved.id} value={saved.id}>{saved.query}{saved.folder ? ` · folder:${saved.folder}` : ""}{saved.tag ? ` · tag:${saved.tag}` : ""}</option>)}
+        </select>}
+        {query.trim() && <button type="button" onClick={saveCurrentSearch} title="Save this query and its filters on this device">Save search</button>}
+        {savedSearches.length > 0 && <button type="button" onClick={deleteSavedSearch} disabled={!selectedSavedSearchId} title="Remove the selected saved search">Remove</button>}
+      </div>}
+      <div className="section-heading"><span>{query.trim() ? "SEARCH RESULTS" : "YOUR NOTES"}</span><span id="search-status" role="status" aria-live="polite" aria-atomic="true">{!library.open && query.trim() ? "Open a library to search" : searching ? "Searching…" : query.trim() ? searchError ? "Search failed" : `${hits?.length ?? 0} ${hits?.length === 1 ? "result" : "results"}` : notes.length}</span></div>
+      <nav className="note-list" aria-label={query.trim() ? "Search results" : "Notes"}>
+        {hits !== null ? hits.map((hit, index) => <SearchResultRow key={hit.path} hit={hit} activePath={active?.path} index={index} buttonRef={(node) => { searchResultRefs.current[index] = node; }} onKeyDown={handleSearchResultKeyDown} onOpen={(result) => void openSearchHit(result)} />) : <>
           {folderTree.notes.map((note) => <NoteRow key={note.path} note={note} activePath={active?.path} onOpen={(notePath) => void openNote(notePath)} />)}
           {folderTree.folders.map((folder) => <FolderBranch key={folder.path} folder={folder} depth={0} expanded={expandedFolders} activePath={active?.path} toggle={toggleFolder} onOpen={(notePath) => void openNote(notePath)} />)}
         </>}
-        {library.open && notes.length === 0 && <div className="empty-list">No Markdown notes yet.</div>}
-        {hits !== null && hits.length === 0 && !searching && <div className="empty-list">No matching notes. Try a shorter query or clear a filter.</div>}
+        {library.open && notes.length === 0 && <div className="empty-list" role="status">No Markdown notes yet.</div>}
+        {!library.open && query.trim() && <div className="empty-list" role="status">Open a library before searching.</div>}
+        {hits !== null && searchError && !searching && <div className="empty-list" role="alert">Search failed: {searchError}</div>}
+        {hits !== null && isSearchNoResults({ noteCount: notes.length, searching, hasError: Boolean(searchError), resultCount: hits.length }) && <div className="empty-list" role="status" aria-live="polite">No results for “{query.trim()}”. Try a shorter query or clear a filter.</div>}
       </nav>
       <footer className="library-footer"><span className="status-dot" />{library.root ? <span className="library-root" title={library.root}>{library.root.split(/[\\/]/).pop()}</span> : <span>No library open</span>}<button onClick={openLibrary}>Change</button></footer>
     </section>
@@ -484,7 +593,7 @@ function App() {
       </section> : active ? <section className={`editor-layout ${preview ? "with-preview" : ""}`}>
         <div className="editor-column"><div className="editor-meta"><span>MARKDOWN EDITOR</span><span>{draft.length.toLocaleString()} characters</span></div><textarea aria-label="Markdown editor" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} /></div>
         {preview && <article className="preview-column"><div className="editor-meta"><span>LIVE PREVIEW</span><span>GFM</span></div><div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code({ className, children, ...props }) { const language = /language-(\w+)/.exec(className ?? "")?.[1]; if (language === "mermaid") return <Mermaid source={String(children).replace(/\n$/, "")} />; return <code className={className} {...props}>{children}</code>; } }}>{withoutYamlFrontmatter(draft)}</ReactMarkdown></div></article>}
-      </section> : <HomeView notes={notes} recentNotes={recentNotes} dashboardNotes={dashboardNotes} libraryRoot={library.root} onNewNote={startNewNote} onOpenLibrary={() => void openLibrary()} onOpenNote={(path) => void openNote(path)} onSearch={() => document.querySelector<HTMLInputElement>(".search-input")?.focus()} />}
+      </section> : <HomeView notes={notes} recentNotes={recentNotes} dashboardNotes={dashboardNotes} libraryRoot={library.root} onNewNote={startNewNote} onOpenLibrary={() => void openLibrary()} onOpenNote={(path) => void openNote(path)} onSearch={() => focusSearch()} />}
       {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")}>×</button></div>}
     </section>
     {loadingLibrary && <div className="loading-overlay" role="status" aria-live="polite">

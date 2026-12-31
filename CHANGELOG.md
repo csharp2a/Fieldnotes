@@ -4,11 +4,19 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- Add desktop search keyboard navigation, a clear-on-Escape path, live result status, and distinct empty-library, no-results, and search-error states.
+- Add local per-library saved searches and in-app FTS query syntax guidance.
+
 ### Fixed
+- Treat literal punctuation-only queries as safe FTS input; document that SQLite punctuation tokenization can still make such searches broad.
+- Keep periodic search-query failures in the search error state instead of reporting them as library-refresh failures.
+- De-duplicate the initial saved-library refresh under React StrictMode to avoid concurrent opens and a startup `database is locked` error.
 - Watch library files to refresh the derived search index after external edits, reconcile periodically as a fallback, and refresh the open desktop note/search results; preserve unsaved local edits and open the resulting conflict copy after save rather than silently replacing either version or leaving repeated saves to create duplicate copies.
 
 ### Changed
-- Realign the delivery roadmap with actual status: Phase 0 reliability remains the current gate; Phase 1 search is partially delivered; OCR is implemented on `main` with installed-app runtime validation outstanding; the alpha.9 landing page is delivered ahead of sequence, while settings remain.
+- Update API and MCP search guidance for literal punctuation and FTS tokenization.
+- Realign the delivery roadmap with actual status: Phase 0 runtime/data-safety validation is complete, including Craig’s sign-off of the installed alpha.10 Windows MSI; Phase 1 search acceptance checks are signed off on an unmerged branch, with PR review and exact-commit CI still ahead; OCR is implemented on `main` with installed-app runtime validation outstanding; the alpha.9 landing page is delivered ahead of sequence, while settings remain.
 
 ## [0.1.0-alpha.10] - 2026-12-31
 

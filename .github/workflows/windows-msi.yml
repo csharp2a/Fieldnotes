@@ -33,7 +33,7 @@ jobs:
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
 
       - name: Run desktop sync tests
-        run: node --test apps/desktop/tests/external-note-sync.test.mjs
+        run: node --test apps/desktop/tests/*.test.mjs
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable

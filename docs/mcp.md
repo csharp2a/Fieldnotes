@@ -90,7 +90,7 @@ When no notes match, `count` is `0` and `results` is an empty array. Search fail
 | Prefix | `antenna*` |
 | Grouping | `(antenna OR dipole) AND analyzer` |
 
-The FTS5 syntax is implemented by SQLite; it is not a natural-language query parser. If users enter literal punctuation or malformed operators, surface the error and let them adjust the query. Consult [the API search reference](api.md#search) for full filter, frontmatter, syntax, and error details.
+The FTS5 syntax is implemented by SQLite; it is not a natural-language query parser. Literal punctuation without operators is quoted to avoid FTS parse errors, but SQLite still tokenizes most punctuation as word separators, so a query like `C++` can match broadly. Malformed operator expressions return an error to the caller. Consult [the API search reference](api.md#search) for full filter, frontmatter, syntax, and error details.
 
 ## Security and privacy
 

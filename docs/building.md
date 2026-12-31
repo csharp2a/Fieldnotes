@@ -31,6 +31,6 @@ Local development remains supported (`pnpm tauri dev` from `apps/desktop`), but 
 
 ## Known alpha risks
 
-- Windows MSI generation does not replace testing the installer and app on a real Windows system.
+- Craig reports the installed `0.1.0-alpha.10` Windows MSI and Phase 0 tests are validated. CI packaging alone does not establish runtime behavior; validate future MSI builds on Windows.
 - OneDrive synchronization behavior needs multi-device testing; the app does not provide sync.
-- OCR, web clipping, the LAN/phone service, and broader MCP note operations are not implemented yet.
+- OCR indexing is implemented on `main`; installed-package OCR runtime validation remains outstanding. Web clipping, the LAN/phone service, and broader MCP note operations are not implemented yet.

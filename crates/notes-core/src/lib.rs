@@ -454,7 +454,22 @@ impl Vault {
 fn normalize_search_query(query: &str) -> String {
     let trimmed = query.trim();
     if !trimmed.is_empty() && trimmed.chars().all(char::is_alphanumeric) {
-        format!("{trimmed}*")
+        return format!("{trimmed}*");
+    }
+
+    let contains_fts_syntax = trimmed.contains(['"', '*', '(', ')'])
+        || trimmed.split_whitespace().any(|token| {
+            matches!(
+                token.trim_matches(['(', ')']).to_ascii_uppercase().as_str(),
+                "AND" | "OR" | "NOT" | "NEAR"
+            )
+        });
+    let has_literal_punctuation = trimmed
+        .chars()
+        .any(|character| !character.is_alphanumeric() && !character.is_whitespace());
+
+    if has_literal_punctuation && !contains_fts_syntax {
+        format!("\"{trimmed}\"")
     } else {
         query.to_owned()
     }

@@ -119,6 +119,12 @@ impl Vault {
         self.search_filtered(query, None, None, 50)
     }
 
+    /// Refresh the derived search index from canonical files on disk.
+    /// Filesystem watchers use this to keep search current before a query arrives.
+    pub fn refresh_index(&self) -> Result<(), Box<dyn Error + Send + Sync>> {
+        self.reindex()
+    }
+
     pub fn search_filtered(
         &self,
         query: &str,

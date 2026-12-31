@@ -94,6 +94,10 @@ A successful write returns `204 No Content`. If the on-disk file changed since i
 
 Only relative `.md` paths inside the selected library are accepted. Path traversal and symlink escapes are rejected. Notes are UTF-8 text.
 
+### External file changes
+
+When the desktop opens a library, the API watches that root recursively and refreshes its derived search index after filesystem notifications. It also reconciles the index every 30 seconds as a fallback for missed notifications or filesystems with limited watcher support. The desktop polls the note list and currently open note every five seconds: a clean editor reloads changed disk content; a dirty editor keeps its draft and warns that saving will preserve the competing disk version as a conflict copy. This behavior is being validated against an installed package; cloud-backed filesystems may deliver delayed events.
+
 ## Search
 
 `GET /api/search` accepts these query parameters:

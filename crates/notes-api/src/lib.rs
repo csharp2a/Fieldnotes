@@ -6,11 +6,14 @@ use axum::{
     routing::{get, post},
 };
 use notes_core::{SaveOutcome, Vault};
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
     path::{Path as FsPath, PathBuf},
-    sync::{Arc, RwLock},
+    sync::{Arc, RwLock, mpsc},
+    thread,
+    time::Duration,
 };
 use tower_http::cors::CorsLayer;
 
@@ -83,7 +86,9 @@ pub struct ApiState {
 
 struct ActiveLibrary {
     root: PathBuf,
-    vault: Vault,
+    vault: Arc<Vault>,
+    _watcher: Option<RecommendedWatcher>,
+    _monitor_keepalive: mpsc::Sender<()>,
 }
 
 #[derive(Deserialize)]
@@ -228,7 +233,7 @@ async fn open_library(
         }
         let vault = Vault::open(&root, index_path)
             .map_err(|err| format!("cannot initialize library index: {err}"))?;
-        Ok::<_, String>((root, vault))
+        Ok::<_, String>((root, Arc::new(vault)))
     })
     .await
     {
@@ -245,6 +250,7 @@ async fn open_library(
         }
     };
     let (root, vault) = opened;
+    let (watcher, monitor_keepalive) = start_library_monitor(root.clone(), Arc::clone(&vault));
     if let Err(err) = save_library_root(&state.index_path, &root) {
         return internal_error(&format!("cannot save library selection: {err}"));
     }
@@ -257,6 +263,8 @@ async fn open_library(
             *active = Some(Arc::new(ActiveLibrary {
                 root: root.clone(),
                 vault,
+                _watcher: watcher,
+                _monitor_keepalive: monitor_keepalive,
             }));
             Json(LibraryStatus {
                 open: true,
@@ -357,6 +365,57 @@ async fn search_notes(
         Ok(Err(err)) => internal_error(&format!("search failed: {err}")),
         Err(err) => internal_error(&format!("search task failed: {err}")),
     }
+}
+
+fn start_library_monitor(
+    root: PathBuf,
+    vault: Arc<Vault>,
+) -> (Option<RecommendedWatcher>, mpsc::Sender<()>) {
+    let (event_tx, event_rx) = mpsc::channel();
+    let keepalive = event_tx.clone();
+    let watcher = match RecommendedWatcher::new(
+        move |_event: notify::Result<notify::Event>| {
+            let _ = event_tx.send(());
+        },
+        notify::Config::default(),
+    ) {
+        Ok(mut watcher) => match watcher.watch(&root, RecursiveMode::Recursive) {
+            Ok(()) => Some(watcher),
+            Err(error) => {
+                eprintln!(
+                    "cannot watch library {}: {error}; using periodic reconciliation",
+                    root.display()
+                );
+                None
+            }
+        },
+        Err(error) => {
+            eprintln!(
+                "cannot start library watcher {}: {error}; using periodic reconciliation",
+                root.display()
+            );
+            None
+        }
+    };
+
+    thread::spawn(move || {
+        loop {
+            match event_rx.recv_timeout(Duration::from_secs(30)) {
+                Ok(()) => {
+                    // Coalesce editor save bursts and atomic-rename sequences.
+                    thread::sleep(Duration::from_millis(250));
+                    while event_rx.try_recv().is_ok() {}
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+            if let Err(error) = vault.refresh_index() {
+                eprintln!("cannot refresh library index {}: {error}", root.display());
+            }
+        }
+    });
+
+    (watcher, keepalive)
 }
 
 fn active_library(state: &ApiState) -> Option<Arc<ActiveLibrary>> {

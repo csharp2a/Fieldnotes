@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Fixed
+- Watch library files to refresh the derived search index after external edits, reconcile periodically as a fallback, and refresh the open desktop note/search results; preserve unsaved local edits and rely on conflict-copy saves rather than silently replacing either version.
+
 ## [0.1.0-alpha.9] - 2026-12-30
 
 ### Added

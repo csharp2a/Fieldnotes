@@ -38,11 +38,55 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Stage offline OCR and PDFium resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:GITHUB_WORKSPACE 'apps/desktop/src-tauri/resources'
+          $ocr = Join-Path $root 'ocr'
+          $pdf = Join-Path $root 'pdfium'
+          New-Item -ItemType Directory -Force -Path (Join-Path $ocr 'tessdata'), $pdf | Out-Null
+          $tesseractInstaller = Join-Path $env:RUNNER_TEMP 'tesseract-installer.exe'
+          Invoke-WebRequest 'https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.exe' -OutFile $tesseractInstaller
+          if ((Get-FileHash $tesseractInstaller -Algorithm SHA256).Hash.ToLower() -ne '094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8') { throw 'Tesseract installer SHA-256 mismatch' }
+          $tesseractDir = Join-Path $env:RUNNER_TEMP 'tesseract'
+          Start-Process $tesseractInstaller -ArgumentList @('/S', "/D=$tesseractDir") -Wait -NoNewWindow
+          if (!(Test-Path (Join-Path $tesseractDir 'tesseract.exe'))) { throw 'Tesseract installation failed' }
+          Copy-Item (Join-Path $tesseractDir '*') $ocr -Recurse -Force
+          $model = Join-Path $ocr 'tessdata/eng.traineddata'
+          Invoke-WebRequest 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/88169441a5a6de8aa40939d709b3db1ab4270774/eng.traineddata' -OutFile $model
+          if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLower() -ne '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2') { throw 'English OCR model SHA-256 mismatch' }
+          $licenseDir = Join-Path $ocr 'licenses'
+          New-Item -ItemType Directory -Force -Path $licenseDir | Out-Null
+          Invoke-WebRequest 'https://raw.githubusercontent.com/tesseract-ocr/tesseract/5.5.6/LICENSE' -OutFile (Join-Path $licenseDir 'tesseract-LICENSE')
+          Invoke-WebRequest 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/88169441a5a6de8aa40939d709b3db1ab4270774/LICENSE' -OutFile (Join-Path $licenseDir 'tessdata-fast-LICENSE')
+          $sbom = Join-Path $licenseDir 'tesseract.spdx.json'
+          Invoke-WebRequest 'https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.spdx.json' -OutFile $sbom
+          if ((Get-FileHash $sbom -Algorithm SHA256).Hash.ToLower() -ne 'a6c07334b7b1c1ace36bf34e449d35eb6425d49f344f92d506df080050ed9bc7') { throw 'Tesseract SBOM SHA-256 mismatch' }
+          $pdfArchive = Join-Path $env:RUNNER_TEMP 'pdfium-win-x64.tgz'
+          Invoke-WebRequest 'https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8244/pdfium-win-x64.tgz' -OutFile $pdfArchive
+          if ((Get-FileHash $pdfArchive -Algorithm SHA256).Hash.ToLower() -ne '10b05c6add7e0cdc5d675321b794215356c3ec48bff410c673d62a83538b798b') { throw 'PDFium archive SHA-256 mismatch' }
+          $pdfExtract = Join-Path $env:RUNNER_TEMP 'pdfium'
+          New-Item -ItemType Directory -Force -Path $pdfExtract | Out-Null
+          tar -xzf $pdfArchive -C $pdfExtract
+          Copy-Item (Join-Path $pdfExtract 'bin/pdfium.dll') (Join-Path $pdf 'pdfium.dll')
+          Copy-Item (Join-Path $pdfExtract 'LICENSE') (Join-Path $pdf 'LICENSE')
+          Copy-Item (Join-Path $pdfExtract 'licenses') (Join-Path $pdf 'licenses') -Recurse
+          & (Join-Path $ocr 'tesseract.exe') --version
+          $languages = & (Join-Path $ocr 'tesseract.exe') --list-langs --tessdata-dir (Join-Path $ocr 'tessdata')
+          if ($LASTEXITCODE -ne 0 -or $languages -notcontains 'eng') { throw 'Tesseract could not load English OCR data' }
+
       - name: Run Rust workspace tests
         run: cargo test --workspace --locked
 
       - name: Build MCP server
         run: cargo build --release --locked -p notes-mcp
+
+      - name: Stage OCR resources beside MCP server
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path 'target/release/resources' | Out-Null
+          Copy-Item 'apps/desktop/src-tauri/resources/*' 'target/release/resources' -Recurse -Force
 
       - name: Install frontend dependencies
         working-directory: apps/desktop
@@ -59,5 +103,6 @@ jobs:
           path: |
             target/release/bundle/msi/*.msi
             target/release/notes-mcp.exe
+            target/release/resources/**
           if-no-files-found: error
           retention-days: 14

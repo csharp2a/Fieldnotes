@@ -7,6 +7,19 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Fixed
 - Watch library files to refresh the derived search index after external edits, reconcile periodically as a fallback, and refresh the open desktop note/search results; preserve unsaved local edits and open the resulting conflict copy after save rather than silently replacing either version or leaving repeated saves to create duplicate copies.
 
+### Changed
+- Realign the delivery roadmap with actual status: Phase 0 reliability remains the current gate; Phase 1 search is partially delivered; OCR is implemented on `main` with installed-app runtime validation outstanding; the alpha.9 landing page is delivered ahead of sequence, while settings remain.
+
+## [0.1.0-alpha.10] - 2026-12-31
+
+### Added
+- Add shared OCR-backed attachment search for PNG/JPEG/TIFF/BMP/WebP images and PDFs, with locally cached derived text; original files remain unchanged.
+- Bundle Tesseract, the pinned English OCR model, and PDFium in the Linux/Windows workflows and MCP artifacts; document third-party licenses and retain vendor-provided PDFium notices.
+- Add basic documentation of direct third-party software, platform runtimes, and their licenses in [the third-party license notes](docs/third-party-licenses.md).
+
+### Notes
+- Cross-platform package build/runtime verification for OCR is in progress; do not treat the feature as validated until both hosted workflows pass and artifacts are checked.
+
 ## [0.1.0-alpha.9] - 2026-12-30
 
 ### Added
@@ -85,7 +98,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or broader MCP note operations yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.9...HEAD
+[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.10...HEAD
+[0.1.0-alpha.10]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.9...v0.1.0-alpha.10
 [0.1.0-alpha.9]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.8...v0.1.0-alpha.9
 [0.1.0-alpha.8]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.7...v0.1.0-alpha.8
 [0.1.0-alpha.7]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.6...v0.1.0-alpha.7

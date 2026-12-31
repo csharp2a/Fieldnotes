@@ -1,6 +1,6 @@
 # Local-first Markdown Notes
 
-A local-first note-taking system built around portable Markdown files and attachments. **Current status: alpha (`0.1.0-alpha.9`).** The desktop app includes Linux and Windows builds, local note operations, a folder-aware library, a recent-notes landing page with quick actions, FTS5 search with folder/tag filters, GFM preview with Mermaid, a loopback API with a local endpoint-discovery file, and a local search-only stdio MCP server.
+A local-first note-taking system built around portable Markdown files and attachments. **Current status: alpha (`0.1.0-alpha.10`).** The desktop app includes Linux and Windows builds, local note operations, a folder-aware library, a recent-notes landing page with quick actions, FTS5 search with folder/tag filters and prefix matching, GFM preview with Mermaid, a loopback API with a local endpoint-discovery file, and a local search-only stdio MCP server. OCR indexing for images and PDFs is implemented on `main`; hosted Linux/Windows builds passed for the implementation commit, but installed-app OCR validation remains outstanding. See the [product brief](docs/product-brief.md) for the corrected phase status and sequence.
 
 ## Project principles
 
@@ -11,7 +11,7 @@ A local-first note-taking system built around portable Markdown files and attach
 - Provide a documented API and MCP integration with shared, consistent search semantics.
 - Prefer a polished, configurable interface with a useful landing page over a plugin-assembly experience.
 
-See [the product brief](docs/product-brief.md), [architecture baseline](docs/architecture.md), [local API and search reference](docs/api.md), [MCP setup and tool reference](docs/mcp.md), [third-party license notes](docs/third-party-licenses.md), [build and versioning](docs/building.md), [changelog](CHANGELOG.md), and [spike results](spikes/README.md). Architecture choices remain subject to the recorded validation risks.
+See [the product brief](docs/product-brief.md), [architecture baseline](docs/architecture.md), [local API and search reference](docs/api.md), [MCP setup and tool reference](docs/mcp.md), [third-party software and license inventory](docs/third-party-licenses.md), [build and versioning](docs/building.md), [changelog](CHANGELOG.md), and [spike results](spikes/README.md). Architecture choices remain subject to the recorded validation risks.
 
 ## License
 

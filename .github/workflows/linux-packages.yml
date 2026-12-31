@@ -45,11 +45,57 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Stage offline OCR and PDFium resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE/apps/desktop/src-tauri/resources"
+          mkdir -p "$root/ocr/tessdata" "$root/ocr/lib" "$root/pdfium"
+          sudo apt-get install --yes tesseract-ocr tesseract-ocr-eng
+          install -m 0755 /usr/bin/tesseract "$root/ocr/tesseract"
+          model="$root/ocr/tessdata/eng.traineddata"
+          curl --fail --location --output "$model" 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/88169441a5a6de8aa40939d709b3db1ab4270774/eng.traineddata'
+          echo '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2  '"$model" | sha256sum --check
+          mkdir -p "$root/ocr/licenses"
+          while IFS= read -r library; do
+            [ -f "$library" ] || continue
+            case "$(basename "$library")" in
+              libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|ld-linux-x86-64.so.*) continue ;;
+            esac
+            install -m 0644 "$library" "$root/ocr/lib/$(basename "$library")"
+            package="$(dpkg-query -S "$library" 2>/dev/null | head -n1 | cut -d: -f1 | cut -d' ' -f1 || true)"
+            package="${package%%:*}"
+            copyright="/usr/share/doc/$package/copyright"
+            if [ -n "$package" ] && [ -f "$copyright" ]; then
+              cp "$copyright" "$root/ocr/licenses/${package}-copyright"
+            fi
+          done < <(ldd /usr/bin/tesseract | awk '/=> \/|^\// { for (i=1;i<=NF;i++) if ($i ~ /^\//) { print $i; break } }' | sort -u)
+          pdfium="$RUNNER_TEMP/pdfium-linux-x64.tgz"
+          curl --fail --location --output "$pdfium" 'https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8244/pdfium-linux-x64.tgz'
+          echo 'ad5d71bf468039425f6022ddcb1e4e30059dba4f5b72c65a22cd1f9b4d9aff44  '"$pdfium" | sha256sum --check
+          mkdir "$RUNNER_TEMP/pdfium"
+          tar -xzf "$pdfium" -C "$RUNNER_TEMP/pdfium"
+          install -m 0755 "$RUNNER_TEMP/pdfium/lib/libpdfium.so" "$root/pdfium/libpdfium.so"
+          cp "$RUNNER_TEMP/pdfium/LICENSE" "$root/pdfium/LICENSE"
+          mkdir -p "$root/pdfium/licenses"
+          cp -a "$RUNNER_TEMP/pdfium/licenses/." "$root/pdfium/licenses/"
+          mkdir -p "$root/ocr/licenses"
+          curl --fail --location --output "$root/ocr/licenses/tesseract-LICENSE" 'https://raw.githubusercontent.com/tesseract-ocr/tesseract/5.5.6/LICENSE'
+          curl --fail --location --output "$root/ocr/licenses/tessdata-fast-LICENSE" 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/88169441a5a6de8aa40939d709b3db1ab4270774/LICENSE'
+          cp /usr/share/doc/tesseract-ocr/copyright "$root/ocr/licenses/ubuntu-tesseract-copyright" 2>/dev/null || true
+          cp /usr/share/doc/tesseract-ocr-eng/copyright "$root/ocr/licenses/ubuntu-eng-model-copyright" 2>/dev/null || true
+          tesseract --version
+          LD_LIBRARY_PATH="$root/ocr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$root/ocr/tesseract" --list-langs --tessdata-dir "$root/ocr/tessdata" | grep -Fx eng
+          test -s "$root/ocr/tessdata/eng.traineddata"
+
       - name: Run Rust workspace tests
         run: cargo test --workspace --locked
 
       - name: Build MCP server
         run: cargo build --release --locked -p notes-mcp
+
+      - name: Stage OCR resources beside MCP server
+        run: mkdir -p target/release/resources && cp -a apps/desktop/src-tauri/resources/. target/release/resources/
 
       - name: Install frontend dependencies
         working-directory: apps/desktop
@@ -67,5 +113,6 @@ jobs:
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
             target/release/notes-mcp
+            target/release/resources/**
           if-no-files-found: error
           retention-days: 14

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { openPath } from "@tauri-apps/plugin-opener";
+import { join } from "@tauri-apps/api/path";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -60,8 +62,8 @@ function HighlightedSnippet({ snippet }: { snippet: string }) {
   return <span className="search-snippet">{parts}</span>;
 }
 
-function SearchResultRow({ hit, activePath, onOpen }: { hit: SearchHit; activePath: string | undefined; onOpen: (path: string) => void }) {
-  return <button className={`search-result ${activePath === hit.path ? "active" : ""}`} onClick={() => onOpen(hit.path)}>
+function SearchResultRow({ hit, activePath, onOpen }: { hit: SearchHit; activePath: string | undefined; onOpen: (hit: SearchHit) => void }) {
+  return <button className={`search-result ${activePath === hit.path ? "active" : ""}`} onClick={() => onOpen(hit)}>
     <span className="search-result-title">{hit.title}</span>
     <small className="search-result-path">{hit.path}</small>
     <HighlightedSnippet snippet={hit.snippet} />
@@ -279,6 +281,20 @@ function App() {
     } catch (error) { setMessage(String(error)); }
   };
 
+  const openSearchHit = async (hit: SearchHit) => {
+    if (hit.path.toLowerCase().endsWith(".md")) {
+      await openNote(hit.path);
+      return;
+    }
+    if (!library.root) return;
+    try {
+      await openPath(await join(library.root, hit.path));
+      setMessage("");
+    } catch (error) {
+      setMessage(`Could not open attachment: ${String(error)}`);
+    }
+  };
+
   const save = async () => {
     if (!active) return;
     setBusy(true);
@@ -375,7 +391,7 @@ function App() {
       </div>}
       <div className="section-heading"><span>{query.trim() ? "SEARCH RESULTS" : "YOUR NOTES"}</span><span>{searching ? "…" : hits?.length ?? notes.length}</span></div>
       <nav className="note-list" aria-label="Notes">
-        {hits !== null ? hits.map((hit) => <SearchResultRow key={hit.path} hit={hit} activePath={active?.path} onOpen={(notePath) => void openNote(notePath)} />) : <>
+        {hits !== null ? hits.map((hit) => <SearchResultRow key={hit.path} hit={hit} activePath={active?.path} onOpen={(result) => void openSearchHit(result)} />) : <>
           {folderTree.notes.map((note) => <NoteRow key={note.path} note={note} activePath={active?.path} onOpen={(notePath) => void openNote(notePath)} />)}
           {folderTree.folders.map((folder) => <FolderBranch key={folder.path} folder={folder} depth={0} expanded={expandedFolders} activePath={active?.path} toggle={toggleFolder} onOpen={(notePath) => void openNote(notePath)} />)}
         </>}

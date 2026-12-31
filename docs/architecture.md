@@ -1,6 +1,6 @@
 # Architecture baseline
 
-The baseline is now exercised in the Linux desktop slice, with a GitHub Actions Windows MSI workflow and Linux Debian/AppImage workflow. The selected-library and folder-tree paths are implemented; the current alpha’s Windows MSI and Linux packages are being built by GitHub Actions. The home-server/phone service, OCR, clipping, and MCP remain unimplemented.
+The baseline is exercised in the Linux desktop slice, with GitHub Actions workflows for Windows MSI and Linux Debian/AppImage. The selected-library and folder-tree paths are implemented. Shared-core OCR-backed attachment indexing and the workflows that stage its resources are in place; the current implementation still needs successful cross-platform workflow/package verification. The home-server/phone service and clipping remain unimplemented.
 
 ## Proposed stack
 
@@ -8,8 +8,8 @@ The baseline is now exercised in the Linux desktop slice, with a GitHub Actions 
 - **UI:** shared TypeScript/React interface, responsive in browser and embedded in desktop.
 - **Core/API:** Rust library with a documented HTTP API. Desktop starts its local loopback API before restoring a saved library; indexing runs on a blocking worker so a slow cloud-backed filesystem does not prevent the UI from starting. The home server runs the same core/API on LAN/VPN behind username/password authentication.
 - **Search:** SQLite FTS5 index per desktop/server instance, stored outside the library and rebuildable from files. FTS5 supports full-text queries, ranking, and snippets.[2]
-- **OCR:** bundled Tesseract, English initially; run in background after image/PDF import. Preserve source files. Extract existing PDF text first and OCR image-only pages as needed. Tesseract recognizes many languages and common image formats; the bundled engine/data and PDF conversion dependencies still need cross-platform packaging tests.[3]
-- **MCP:** separate local stdio process calling the supported HTTP API; do not make MCP the core application boundary. The official Python SDK supports stdio and HTTP transports.[4]
+- **OCR:** Tesseract with the pinned English model; PDFium extracts existing text and rasterizes image-only pages for OCR. OCR output is derived local index data, not written into source attachments. The shared search index caches successful OCR output against each attachment’s size and modification time. Resource staging is configured in GitHub Actions; clean-package/runtime checks remain outstanding.[3]
+- **MCP:** separate local stdio process calling the shared `notes-core` search implementation; do not make MCP the core application boundary. The MCP server uses the same FTS semantics as the desktop API.[4]
 - **Capture affordances:** use Tauri tray and global-shortcut capabilities for desktop quick capture, subject to platform verification.[5][6]
 
 ## Operating model

@@ -51,7 +51,7 @@ curl --fail-with-body -X POST "$API_BASE/api/library/open" \
   --data '{"path":"/absolute/path/to/your/library"}'
 ```
 
-Use an absolute path in the native OS path format (for example, `C:\\Users\\Craig\\Notes` in JSON on Windows). Opening a library can take time because the current implementation walks and indexes its Markdown files.
+Use an absolute path in the native OS path format (for example, `C:\\Users\\Craig\\Notes` in JSON on Windows). Opening a library walks and indexes Markdown plus supported attachments; when OCR resources are present, new/changed images and PDFs are extracted locally. This can take time on large/cloud-synced folders.
 
 ## Health
 
@@ -65,7 +65,7 @@ Use an absolute path in the native OS path format (for example, `C:\\Users\\Crai
 {"open":false,"root":null}
 ```
 
-`POST /api/library/open` with `{"path":"/absolute/path/to/library"}` opens a local folder and rebuilds/uses the per-user search index outside the library. Returns `200` with `{"open":true,"root":"/canonical/path"}`. Invalid or non-directory paths return `400`.
+`POST /api/library/open` with `{"path":"/absolute/path/to/library"}` opens a local folder and rebuilds/uses the per-user search index outside the library. When bundled OCR resources are available, it also extracts text from supported image/PDF attachments. Returns `200` with `{"open":true,"root":"/canonical/path"}`. Invalid or non-directory paths return `400`.
 
 ## Notes
 
@@ -100,7 +100,7 @@ Only relative `.md` paths inside the selected library are accepted. Path travers
 
 | Parameter | Required | Meaning |
 | --- | --- | --- |
-| `q` | yes | SQLite FTS5 query over note title and body. The relative path is returned but is not itself full-text indexed. An empty/whitespace query returns `[]`. |
+| `q` | yes | SQLite FTS5 query over Markdown titles/bodies and, when bundled OCR resources are available, OCR-derived text from supported image/PDF attachments. The relative path is returned but is not itself full-text indexed. An empty/whitespace query returns `[]`. |
 | `folder` | no | Library-relative folder using `/`; includes notes in its nested subfolders. |
 | `tag` | no | Exact YAML frontmatter tag; case-insensitive. A leading `#` is ignored. |
 | `limit` | no | Maximum results, default 50, clamped to 1–100. |
@@ -127,7 +127,7 @@ A successful response is an array, ordered by FTS5 relevance:
 ]
 ```
 
-`path` is relative to the selected library. `title` is derived from the Markdown filename. `snippet` is plain text with `<mark>` and `</mark>` delimiters around matching terms. Treat the snippet as text and render the match segments safely; do not pass it to an HTML injection sink. The desktop app parses these markers into text nodes and styled elements.
+`path` is relative to the selected library and may identify a Markdown note or a supported image/PDF attachment. `title` is derived from the file name. `snippet` is plain text with `<mark>` and `</mark>` delimiters around matching terms. Treat the snippet as text and render the match segments safely; do not pass it to an HTML injection sink. The desktop app opens note hits in its editor and attachment hits with the operating system’s default viewer.
 
 ### Query syntax
 
@@ -178,8 +178,8 @@ Matching is exact, case-insensitive, and ignores a leading `#`. The `tag` filter
 - `400` — malformed FTS5 syntax or invalid folder filter.
 - `500` — an unexpected index or filesystem failure.
 
-The current implementation scans and rebuilds the derived FTS/tag index on search. The index is local app data and rebuildable; Markdown remains canonical. Large or cloud-synced libraries can therefore take time, and results reflect files available to the local filesystem at query time. OCR text and saved searches are not included yet.
+The current implementation rescans the library on search. For images (`png`, `jpg`/`jpeg`, `tif`/`tiff`, `bmp`, `webp`) and PDFs, OCR/text extraction runs when an attachment is new or its size/modification time changes. Extracted text and the FTS index are stored outside the library; attachments themselves remain byte-identical. OCR errors are skipped for that attachment, so a damaged or unsupported file does not fail the entire search. Rebuilding the local index may be slow on large or cloud-synced libraries. Search results include matching attachment paths; the desktop opens those files with the OS default viewer. OCR requires the bundled Tesseract executable, English data, and PDFium native library; without them, search remains Markdown-only.
 
 ## Versioning and security boundary
 
-This API is an initial local interface, not a stable external compatibility contract. It currently has no API version prefix. The desktop API listens on a random loopback port with no authentication; local programs running as the same user can discover the current URL from the process-specific endpoint manifest. The manifest does not grant access—the API itself still has no authentication. Do not expose it to LAN clients or configure a remote MCP client against it. Authentication, HTTP API versioning, pagination, attachment access, OCR text, and a LAN service remain future work.
+This API is an initial local interface, not a stable external compatibility contract. It currently has no API version prefix. The desktop API listens on a random loopback port with no authentication; local programs running as the same user can discover the current URL from the process-specific endpoint manifest. The manifest does not grant access—the API itself still has no authentication. Do not expose it to LAN clients or configure a remote MCP client against it. The API has no direct attachment-download endpoint and does not return OCR text as a separate field. It returns attachment paths and snippets from the shared index. Authentication, HTTP API versioning, pagination, and a LAN service remain future work.

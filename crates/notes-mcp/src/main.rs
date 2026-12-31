@@ -93,7 +93,32 @@ fn open_vault(root: &Path) -> Result<Vault, Box<dyn Error + Send + Sync>> {
         )
         .into());
     }
-    Ok(Vault::open(root, ":memory:")?)
+    let resources = env::current_exe()?
+        .parent()
+        .unwrap_or(root)
+        .join("resources");
+    #[cfg(target_os = "windows")]
+    let tesseract = resources.join("ocr/tesseract.exe");
+    #[cfg(not(target_os = "windows"))]
+    let tesseract = resources.join("ocr/tesseract");
+    #[cfg(target_os = "windows")]
+    let pdfium = resources.join("pdfium/pdfium.dll");
+    #[cfg(target_os = "linux")]
+    let pdfium = resources.join("pdfium/libpdfium.so");
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    let pdfium = resources.join("pdfium/libpdfium.so");
+    let tessdata = resources.join("ocr/tessdata");
+    if tesseract.is_file() && pdfium.is_file() && tessdata.join("eng.traineddata").is_file() {
+        Ok(Vault::open_with_extractor(
+            root,
+            ":memory:",
+            Arc::new(notes_core::TesseractPdfiumExtractor::new(
+                tesseract, tessdata, pdfium,
+            )),
+        )?)
+    } else {
+        Ok(Vault::open(root, ":memory:")?)
+    }
 }
 
 async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {

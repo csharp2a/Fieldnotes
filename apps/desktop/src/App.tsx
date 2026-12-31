@@ -82,6 +82,13 @@ function FolderBranch({ folder, depth, expanded, activePath, toggle, onOpen }: {
   </div>;
 }
 
+class ApiRequestError extends Error {
+  constructor(message: string, readonly conflictFile?: string) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
 const api = async <T,>(url: string, init?: RequestInit): Promise<T> => {
   const response = await fetch(`${window.__NOTES_API__}${url}`, {
     ...init,
@@ -90,7 +97,10 @@ const api = async <T,>(url: string, init?: RequestInit): Promise<T> => {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const conflict = body.conflict_file ? ` Preserved as ${body.conflict_file}.` : "";
-    throw new Error(`${body.error ?? `Request failed (${response.status})`}${conflict}`);
+    throw new ApiRequestError(
+      `${body.error ?? `Request failed (${response.status})`}${conflict}`,
+      typeof body.conflict_file === "string" ? body.conflict_file : undefined,
+    );
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
@@ -346,7 +356,15 @@ function App() {
       setNotes(await api<NoteRef[]>("/api/notes"));
       setMessage("Saved");
     } catch (error) {
-      setMessage(String(error));
+      if (error instanceof ApiRequestError && error.conflictFile) {
+        const conflictNote = { path: error.conflictFile, content: draft };
+        setActive(conflictNote);
+        setDraft(draft);
+        recordRecent(error.conflictFile);
+        setMessage(`Your edits were saved as ${error.conflictFile}; the disk version remains in the original note.`);
+      } else {
+        setMessage(String(error));
+      }
       try { setNotes(await api<NoteRef[]>("/api/notes")); } catch { /* retain the current list */ }
     }
     finally { setBusy(false); }

@@ -66,43 +66,46 @@ Build a polished personal knowledge and document system that combines the solid,
 
 ## Delivery roadmap
 
-### Phase 0 — Alpha foundation and reliability (in progress)
+### Phase 0 — Alpha foundation and reliability (in progress; current gate)
 
-- Complete the current startup fix: initialize the UI/API before restoring and indexing a saved library, and keep the loading state visible for slow storage.
-- Validate Linux and Windows installers; test first launch, reopen, save, and library selection on both platforms, including delayed or unavailable storage.
-- Protect note data: verify folder scoping, save behavior, external-change handling, conflict preservation, and rebuildable indexes.
-- Keep packaging/version metadata, changelog, and CI builds aligned. Do not claim a release until the matching GitHub workflows pass.
+- The startup path now brings up the UI/API before restoring and indexing a saved library, with visible loading/error states. This needs hands-on validation with normal, delayed, and unavailable storage.
+- Validate Linux and Windows installers; test first launch, reopen, save, library selection, and failure recovery on both platforms.
+- Protect note data: verify folder scoping, save behavior, external-change handling, conflict preservation, and rebuildable indexes. Several of these remain unverified.
+- Keep packaging/version metadata, changelog, and CI aligned. CI passing is necessary, but does not replace installed-app runtime checks.
 
-### Phase 1 — Search experience (next)
+### Phase 1 — Search experience (partially delivered; next planned work after Phase 0 validation)
 
-- Turn the current local FTS search into a polished global-search workflow with clear focus/keyboard behavior, useful snippets, ranking, and a good no-results state.
-- Add practical filters for folders and tags. Keep query syntax documented; add advanced operators and saved searches after the common workflow is solid.
-- Verify searches against nested folders, Unicode, common punctuation, large libraries, and index rebuilds. Search must never escape the selected library root.
-- Keep the loopback API documented and usable. Once the search endpoints/queries are settled, provide a concrete MCP adapter over that stable API in this phase rather than making MCP the only automation surface.
+- Delivered on `main`: shared local FTS search, folder/tag filters, snippets, single-word prefix matching (so `elastic` finds `Elasticsearch`), documented HTTP search, and a search-only MCP adapter. The API/MCP were delivered early to meet the day-one integration requirement; MCP is not a substitute for the API.
+- Still needed: polish global-search focus/keyboard behavior, ranking and no-results state; add advanced operators and saved searches after the common workflow is solid.
+- Verify nested folders, Unicode, punctuation, large libraries, index rebuilds, and root scoping. Current implementation/CI coverage does not establish all of these.
 
-### Phase 2 — OCR and document search
+### Phase 2 — OCR and document search (implementation in review; not complete)
 
-- Add background OCR for images and image-only PDF pages; extract embedded PDF text first where available.
-- Index extracted text without modifying originals, expose processing/error state, and make OCR matches distinguishable in search results.
-- Verify cross-platform packaging, language-data footprint, cancellation/retry behavior, and useful results on representative scans before calling OCR complete.
+- OCR for supported images and PDFs is implemented on `feat/ocr-search` and proposed in PR #4. The implementation extracts embedded PDF text first and OCRs image-only pages; it keeps originals unchanged and caches derived text separately.
+- Linux and Windows GitHub Actions passed for the OCR implementation commit `52cdd97`, including tests and package builds. The current PR head adds documentation only. This verifies compilation/tests and artifact production, not correct behavior in installed desktop apps.
+- Still needed before calling the phase complete: install and exercise both packages; verify packaged resource lookup and OCR on representative image/scanned-PDF files; confirm readable-PDF text extraction, search-result opening/snippets, and failure/retry behavior. Surface OCR processing/error state and distinguish OCR matches in results if these are not sufficiently visible in the installed app.
 
-### Phase 3 — Polished home and preferences
+### Phase 3 — Polished home and preferences (partially delivered ahead of sequence)
 
-- Implement a clean landing page with recent notes and launch actions for search, note creation, and switching libraries in alpha 0.1.0-alpha.9.
-- Add a dedicated settings page with practical preferences, starting with system/light/dark theme selection.
-- Keep the first-run experience usable with defaults; settings should clarify behavior, not become a setup tax.
+- Delivered in alpha 0.1.0-alpha.9: a landing page with recent notes and launch actions for search, note creation, and switching libraries.
+- Still needed: a dedicated settings page with practical preferences, starting with system/light/dark theme selection.
+- Keep first-run usable with defaults; settings should clarify behavior, not become a setup tax.
 
-### Phase 4 — LAN web access for phones
+### Phase 4 — LAN web access for phones (not started)
 
 - Add a home-server mode and responsive browser UI for reading, searching, editing, and capturing notes over LAN/VPN.
 - Add local authentication and secure session handling; do not expose the service publicly by default.
 - Define behavior for the server’s local library replica and its index. Keep the desktop app useful offline.
 
-### Phase 5 — Capture and integrations
+### Phase 5 — Capture and integrations (not started beyond the existing API/MCP)
 
 - Add web clipping to readable Markdown with source URL/date and downloaded attachments.
 - Keep the documented API aligned with new capture capabilities and add integration coverage as workflows expand.
 - Add quick capture, templates, backlinks, and task/reminder workflows when the underlying note and sync/conflict behavior is dependable.
+
+### Current sequence correction
+
+The work did jump ahead: the landing page (Phase 3) shipped before Phase 1 search polish, and OCR (Phase 2) was implemented before the Phase 0 reliability checks and remaining Phase 1 work were complete. Keep PR #4 separate and do not treat OCR as complete just because CI passed. Resume in this order: finish Phase 0 runtime/data-safety validation; finish the common Phase 1 search workflow; complete Phase 2 installed-package OCR validation; then return to the remaining Phase 3 settings work. The already delivered landing page and API/MCP remain in place; this is a roadmap correction, not a rollback.
 
 ## Beta exit criteria
 

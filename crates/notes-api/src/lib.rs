@@ -77,6 +77,7 @@ pub fn remove_endpoint_manifest(path: &FsPath, expected_pid: u32) -> std::io::Re
 #[derive(Clone)]
 pub struct ApiState {
     index_path: Arc<PathBuf>,
+    extractor: Option<Arc<dyn notes_core::AttachmentTextExtractor>>,
     active: Arc<RwLock<Option<Arc<ActiveLibrary>>>>,
     saved_root: Arc<RwLock<Option<PathBuf>>>,
 }
@@ -142,9 +143,24 @@ struct ApiError {
 
 impl ApiState {
     pub fn new(index_path: PathBuf) -> Self {
+        Self::new_inner(index_path, None)
+    }
+
+    pub fn with_attachment_extractor(
+        index_path: PathBuf,
+        extractor: Arc<dyn notes_core::AttachmentTextExtractor>,
+    ) -> Self {
+        Self::new_inner(index_path, Some(extractor))
+    }
+
+    fn new_inner(
+        index_path: PathBuf,
+        extractor: Option<Arc<dyn notes_core::AttachmentTextExtractor>>,
+    ) -> Self {
         let saved_root = load_saved_library_path(&index_path);
         Self {
             index_path: Arc::new(index_path),
+            extractor,
             active: Arc::new(RwLock::new(None)),
             saved_root: Arc::new(RwLock::new(saved_root)),
         }
@@ -220,14 +236,18 @@ async fn open_library(
     Json(request): Json<OpenLibraryRequest>,
 ) -> impl IntoResponse {
     let index_path = state.index_path.as_ref().clone();
+    let extractor = state.extractor.clone();
     let opened = match tokio::task::spawn_blocking(move || {
         let root = std::fs::canonicalize(&request.path)
             .map_err(|err| format!("cannot open library: {err}"))?;
         if !root.is_dir() {
             return Err("library path is not a directory".to_owned());
         }
-        let vault = Vault::open(&root, index_path)
-            .map_err(|err| format!("cannot initialize library index: {err}"))?;
+        let vault = match extractor {
+            Some(extractor) => Vault::open_with_extractor(&root, index_path, extractor),
+            None => Vault::open(&root, index_path),
+        }
+        .map_err(|err| format!("cannot initialize library index: {err}"))?;
         Ok::<_, String>((root, vault))
     })
     .await

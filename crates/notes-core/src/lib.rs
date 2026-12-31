@@ -1,15 +1,131 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::{
     error::Error,
     fs, io,
     path::{Component, Path, PathBuf},
-    sync::Mutex,
+    process::{Command, Stdio},
+    sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
+
+pub trait AttachmentTextExtractor: Send + Sync {
+    fn extract_text(&self, path: &Path) -> Result<String, Box<dyn Error + Send + Sync>>;
+}
+
+pub struct TesseractPdfiumExtractor {
+    tesseract: PathBuf,
+    tessdata: PathBuf,
+    pdfium: PathBuf,
+}
+
+impl TesseractPdfiumExtractor {
+    pub fn new(tesseract: PathBuf, tessdata: PathBuf, pdfium: PathBuf) -> Self {
+        Self {
+            tesseract,
+            tessdata,
+            pdfium,
+        }
+    }
+
+    fn command(&self) -> Command {
+        let mut command = Command::new(&self.tesseract);
+        #[cfg(target_os = "linux")]
+        command.env(
+            "LD_LIBRARY_PATH",
+            self.tesseract
+                .parent()
+                .unwrap_or(Path::new("."))
+                .join("lib"),
+        );
+        command.env("TESSDATA_PREFIX", &self.tessdata);
+        command
+    }
+
+    fn ocr_image(&self, image: &Path) -> Result<String, Box<dyn Error + Send + Sync>> {
+        let output = self
+            .command()
+            .arg(image)
+            .arg("stdout")
+            .arg("-l")
+            .arg("eng")
+            .arg("--tessdata-dir")
+            .arg(&self.tessdata)
+            .output()?;
+        if !output.status.success() {
+            return Err(
+                io::Error::other(String::from_utf8_lossy(&output.stderr).into_owned()).into(),
+            );
+        }
+        Ok(String::from_utf8(output.stdout)?.trim().to_owned())
+    }
+
+    fn ocr_png(&self, png: &[u8]) -> Result<String, Box<dyn Error + Send + Sync>> {
+        use std::io::Write;
+        let mut child = self
+            .command()
+            .arg("stdin")
+            .arg("stdout")
+            .arg("-l")
+            .arg("eng")
+            .arg("--tessdata-dir")
+            .arg(&self.tessdata)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        child
+            .stdin
+            .take()
+            .ok_or_else(|| io::Error::other("could not open Tesseract input"))?
+            .write_all(png)?;
+        let output = child.wait_with_output()?;
+        if !output.status.success() {
+            return Err(
+                io::Error::other(String::from_utf8_lossy(&output.stderr).into_owned()).into(),
+            );
+        }
+        Ok(String::from_utf8(output.stdout)?.trim().to_owned())
+    }
+
+    fn extract_pdf(&self, path: &Path) -> Result<String, Box<dyn Error + Send + Sync>> {
+        use pdfium_render::prelude::*;
+        let bindings = Pdfium::bind_to_library(&self.pdfium)?;
+        let pdfium = Pdfium::new(bindings);
+        let document = pdfium.load_pdf_from_file(path, None)?;
+        let mut pages = Vec::new();
+        for page in document.pages().iter() {
+            let embedded = page.text()?.all();
+            if !embedded.trim().is_empty() {
+                pages.push(embedded);
+                continue;
+            }
+            let bitmap = page.render_with_config(&PdfRenderConfig::new().set_target_width(1800))?;
+            let image = bitmap.as_image()?;
+            let mut png = std::io::Cursor::new(Vec::new());
+            image.write_to(&mut png, image::ImageFormat::Png)?;
+            pages.push(self.ocr_png(png.get_ref())?);
+        }
+        Ok(pages.join("\n\n").trim().to_owned())
+    }
+}
+
+impl AttachmentTextExtractor for TesseractPdfiumExtractor {
+    fn extract_text(&self, path: &Path) -> Result<String, Box<dyn Error + Send + Sync>> {
+        if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+        {
+            self.extract_pdf(path)
+        } else {
+            self.ocr_image(path)
+        }
+    }
+}
 
 pub struct Vault {
     root: PathBuf,
     db: Mutex<Connection>,
+    extractor: Option<Arc<dyn AttachmentTextExtractor>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -29,6 +145,22 @@ impl Vault {
     pub fn open(
         root: impl AsRef<Path>,
         index_path: impl AsRef<Path>,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Self::open_inner(root, index_path, None)
+    }
+
+    pub fn open_with_extractor(
+        root: impl AsRef<Path>,
+        index_path: impl AsRef<Path>,
+        extractor: Arc<dyn AttachmentTextExtractor>,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Self::open_inner(root, index_path, Some(extractor))
+    }
+
+    fn open_inner(
+        root: impl AsRef<Path>,
+        index_path: impl AsRef<Path>,
+        extractor: Option<Arc<dyn AttachmentTextExtractor>>,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         fs::create_dir_all(root.as_ref())?;
         fs::create_dir_all(
@@ -50,11 +182,18 @@ impl Vault {
                  tag TEXT NOT NULL,
                  PRIMARY KEY(path, tag)
              );
-             CREATE INDEX IF NOT EXISTS note_tags_tag_idx ON note_tags(tag);",
+             CREATE INDEX IF NOT EXISTS note_tags_tag_idx ON note_tags(tag);
+             CREATE TABLE IF NOT EXISTS attachment_ocr (
+                 path TEXT PRIMARY KEY,
+                 size INTEGER NOT NULL,
+                 modified_ns INTEGER NOT NULL,
+                 text TEXT NOT NULL
+             );",
         )?;
         let vault = Self {
             root,
             db: Mutex::new(db),
+            extractor,
         };
         vault.reindex()?;
         Ok(vault)
@@ -223,7 +362,59 @@ impl Vault {
 
     fn reindex(&self) -> Result<(), Box<dyn Error + Send + Sync>> {
         let mut paths = Vec::new();
-        collect_notes(&self.root, &self.root, &mut paths)?;
+        collect_documents(&self.root, &self.root, &mut paths)?;
+        let mut documents = Vec::new();
+        let mut tags = Vec::new();
+        let mut attachment_cache = Vec::new();
+
+        for path in paths {
+            let relative = to_relative_string(&self.root, &path);
+            let title = path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            if is_markdown(&path) {
+                let content = fs::read_to_string(&path)?;
+                tags.extend(
+                    frontmatter_tags(&content)
+                        .into_iter()
+                        .map(|tag| (relative.clone(), tag)),
+                );
+                documents.push((relative, title, content));
+            } else if let Some(extractor) = &self.extractor {
+                let metadata = fs::metadata(&path)?;
+                let size = metadata.len() as i64;
+                let modified_ns = metadata
+                    .modified()
+                    .unwrap_or(UNIX_EPOCH)
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos() as i64;
+                let cached = {
+                    let db = self
+                        .db
+                        .lock()
+                        .map_err(|_| io::Error::other("index lock poisoned"))?;
+                    db.query_row(
+                        "SELECT text FROM attachment_ocr WHERE path = ?1 AND size = ?2 AND modified_ns = ?3",
+                        params![relative, size, modified_ns],
+                        |row| row.get::<_, String>(0),
+                    ).optional()?
+                };
+                let text = match cached {
+                    Some(text) => Some(text),
+                    None => extractor.extract_text(&path).ok(),
+                };
+                if let Some(text) = text {
+                    if !text.is_empty() {
+                        documents.push((relative.clone(), title, text.clone()));
+                    }
+                    attachment_cache.push((relative, size, modified_ns, text));
+                }
+            }
+        }
+
         let mut db = self
             .db
             .lock()
@@ -231,20 +422,23 @@ impl Vault {
         let transaction = db.transaction()?;
         transaction.execute("DELETE FROM note_fts", [])?;
         transaction.execute("DELETE FROM note_tags", [])?;
-        for path in paths {
-            let content = fs::read_to_string(&path)?;
-            let relative = to_relative_string(&self.root, &path);
-            let title = path.file_stem().unwrap_or_default().to_string_lossy();
+        for (path, title, content) in documents {
             transaction.execute(
                 "INSERT INTO note_fts(path, title, body) VALUES (?1, ?2, ?3)",
-                params![relative, title.as_ref(), content],
+                params![path, title, content],
             )?;
-            for tag in frontmatter_tags(&content) {
-                transaction.execute(
-                    "INSERT OR IGNORE INTO note_tags(path, tag) VALUES (?1, ?2)",
-                    params![relative, tag],
-                )?;
-            }
+        }
+        for (path, tag) in tags {
+            transaction.execute(
+                "INSERT OR IGNORE INTO note_tags(path, tag) VALUES (?1, ?2)",
+                params![path, tag],
+            )?;
+        }
+        for (path, size, modified_ns, text) in attachment_cache {
+            transaction.execute(
+                "INSERT INTO attachment_ocr(path, size, modified_ns, text) VALUES (?1, ?2, ?3, ?4)\n                 ON CONFLICT(path) DO UPDATE SET size=excluded.size, modified_ns=excluded.modified_ns, text=excluded.text",
+                params![path, size, modified_ns, text],
+            )?;
         }
         transaction.commit()?;
         Ok(())
@@ -343,6 +537,41 @@ fn collect_notes(
                 .extension()
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
         {
+            let canonical = fs::canonicalize(&path)?;
+            if canonical.starts_with(root) {
+                output.push(canonical);
+            }
+        }
+    }
+    output.sort();
+    Ok(())
+}
+
+fn is_markdown(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
+}
+
+fn is_extractable_attachment(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        ["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"]
+            .iter()
+            .any(|candidate| extension.eq_ignore_ascii_case(candidate))
+    })
+}
+
+fn collect_documents(
+    root: &Path,
+    directory: &Path,
+    output: &mut Vec<PathBuf>,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let path = entry.path();
+        if file_type.is_dir() {
+            collect_documents(root, &path, output)?;
+        } else if file_type.is_file() && (is_markdown(&path) || is_extractable_attachment(&path)) {
             let canonical = fs::canonicalize(&path)?;
             if canonical.starts_with(root) {
                 output.push(canonical);

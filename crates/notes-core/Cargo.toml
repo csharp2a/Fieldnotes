@@ -1,10 +1,12 @@
 [package]
 name = "notes-core"
-version = "0.1.0-alpha.9"
+version = "0.1.0-alpha.10"
 license = "MIT"
 edition = "2024"
 
 [dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+pdfium-render = "0.9.8"
 rusqlite = { version = "0.38", features = ["bundled"] }
 
 [dev-dependencies]

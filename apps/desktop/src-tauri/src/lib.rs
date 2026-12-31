@@ -1,4 +1,4 @@
-use std::{net::TcpListener, path::PathBuf};
+use std::{net::TcpListener, path::PathBuf, sync::Arc};
 use tauri::{Manager, State};
 
 struct ApiEndpoint {
@@ -15,6 +15,24 @@ impl Drop for ApiEndpoint {
     }
 }
 
+fn bundled_ocr_extractor(resource_dir: PathBuf) -> Option<notes_core::TesseractPdfiumExtractor> {
+    #[cfg(target_os = "windows")]
+    let tesseract = resource_dir.join("ocr/tesseract.exe");
+    #[cfg(not(target_os = "windows"))]
+    let tesseract = resource_dir.join("ocr/tesseract");
+
+    #[cfg(target_os = "windows")]
+    let pdfium = resource_dir.join("pdfium/pdfium.dll");
+    #[cfg(target_os = "linux")]
+    let pdfium = resource_dir.join("pdfium/libpdfium.so");
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    let pdfium = resource_dir.join("pdfium/libpdfium.so");
+
+    let tessdata = resource_dir.join("ocr/tessdata");
+    (tesseract.is_file() && pdfium.is_file() && tessdata.join("eng.traineddata").is_file())
+        .then(|| notes_core::TesseractPdfiumExtractor::new(tesseract, tessdata, pdfium))
+}
+
 #[tauri::command]
 fn api_base_url(endpoint: State<'_, ApiEndpoint>) -> String {
     endpoint.base_url.clone()
@@ -28,7 +46,17 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            let state = notes_api::ApiState::new(data_dir.join("index.sqlite3"));
+            let extractor = bundled_ocr_extractor(app.path().resource_dir()?);
+            let state = match extractor {
+                Some(extractor) => notes_api::ApiState::with_attachment_extractor(
+                    data_dir.join("index.sqlite3"),
+                    Arc::new(extractor),
+                ),
+                None => {
+                    eprintln!("OCR resources are unavailable; image/PDF search is disabled");
+                    notes_api::ApiState::new(data_dir.join("index.sqlite3"))
+                }
+            };
             let router = notes_api::router(state);
 
             let listener = TcpListener::bind("127.0.0.1:0")?;

@@ -127,7 +127,7 @@ jobs:
           text = control.read_text().rstrip()
           text += (
               f"\nReplaces: markdown-notes (<< {version})"
-              f"\nBreaks: markdown-notes (<< {version})\n"
+              f"\nConflicts: markdown-notes (<< {version})\n"
           )
           control.write_text(text)
           PY

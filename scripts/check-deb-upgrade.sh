@@ -9,7 +9,7 @@ fi
 package="$1"
 version="$(dpkg-deb -f "$package" Version)"
 expected="markdown-notes (<< $version)"
-for field in Replaces Breaks; do
+for field in Replaces Conflicts; do
   actual="$(dpkg-deb -f "$package" "$field")"
   if [[ "$actual" != "$expected" ]]; then
     echo "expected DEB $field: $expected; got: ${actual:-<missing>}" >&2

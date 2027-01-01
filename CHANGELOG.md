@@ -12,7 +12,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Changed
 - Rename the public repository and user-facing product branding to Fieldnotes; update the app title, docs, workflow names, and artifact names.
 - Preserve the Tauri application identifier and existing app-data location; include `fieldnotes-mcp` while retaining `notes-mcp` as a compatibility alias.
-- Declare Debian replacement/break relationships so Fieldnotes upgrades the prior `markdown-notes` package instead of colliding with its installed desktop files.
+- Declare Debian replacement/conflict relationships so Fieldnotes removes the prior `markdown-notes` package during installation and takes ownership of its shared desktop files.
 - Bump the app and crate versions to `0.1.0-alpha.14` (Windows MSI numeric version `0.1.0.14`).
 
 ## [0.1.0-alpha.13] - 2027-01-01

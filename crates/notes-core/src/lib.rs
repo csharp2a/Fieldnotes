@@ -4,9 +4,11 @@ use std::{
     fs, io,
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, RwLock},
     time::{SystemTime, UNIX_EPOCH},
 };
+
+static REINDEX_LOCK: Mutex<()> = Mutex::new(());
 
 pub trait AttachmentTextExtractor: Send + Sync {
     fn extract_text(&self, path: &Path) -> Result<String, Box<dyn Error + Send + Sync>>;
@@ -136,7 +138,7 @@ impl AttachmentTextExtractor for TesseractPdfiumExtractor {
 pub struct Vault {
     root: PathBuf,
     db: Mutex<Connection>,
-    extractor: Option<Arc<dyn AttachmentTextExtractor>>,
+    extractor: RwLock<Option<Arc<dyn AttachmentTextExtractor>>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -168,10 +170,46 @@ impl Vault {
         Self::open_inner(root, index_path, Some(extractor))
     }
 
+    /// Open the library database without waiting for the initial filesystem scan.
+    /// Call [`Vault::refresh_index`] on a blocking worker to populate the index.
+    pub fn open_deferred(
+        root: impl AsRef<Path>,
+        index_path: impl AsRef<Path>,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Self::open_inner_deferred(root, index_path, None)
+    }
+
+    /// Open the library database without waiting for initial Markdown or OCR indexing.
+    /// Call [`Vault::refresh_index`] on a blocking worker to populate the index.
+    pub fn open_with_extractor_deferred(
+        root: impl AsRef<Path>,
+        index_path: impl AsRef<Path>,
+        extractor: Arc<dyn AttachmentTextExtractor>,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Self::open_inner_deferred(root, index_path, Some(extractor))
+    }
+
     fn open_inner(
         root: impl AsRef<Path>,
         index_path: impl AsRef<Path>,
         extractor: Option<Arc<dyn AttachmentTextExtractor>>,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Self::open_inner_with_indexing(root, index_path, extractor, true)
+    }
+
+    fn open_inner_deferred(
+        root: impl AsRef<Path>,
+        index_path: impl AsRef<Path>,
+        extractor: Option<Arc<dyn AttachmentTextExtractor>>,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Self::open_inner_with_indexing(root, index_path, extractor, false)
+    }
+
+    fn open_inner_with_indexing(
+        root: impl AsRef<Path>,
+        index_path: impl AsRef<Path>,
+        extractor: Option<Arc<dyn AttachmentTextExtractor>>,
+        index_on_open: bool,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         fs::create_dir_all(root.as_ref())?;
         fs::create_dir_all(
@@ -204,9 +242,11 @@ impl Vault {
         let vault = Self {
             root,
             db: Mutex::new(db),
-            extractor,
+            extractor: RwLock::new(extractor),
         };
-        vault.reindex()?;
+        if index_on_open {
+            vault.reindex()?;
+        }
         Ok(vault)
     }
 
@@ -273,6 +313,30 @@ impl Vault {
     /// Filesystem watchers use this to keep search current before a query arrives.
     pub fn refresh_index(&self) -> Result<(), Box<dyn Error + Send + Sync>> {
         self.reindex()
+    }
+
+    /// Enable or disable extraction of text from image and PDF attachments.
+    pub fn set_attachment_extractor(
+        &self,
+        extractor: Option<Arc<dyn AttachmentTextExtractor>>,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        *self
+            .extractor
+            .write()
+            .map_err(|_| io::Error::other("attachment extractor lock poisoned"))? = extractor;
+        Ok(())
+    }
+
+    /// Remove cached OCR text from the derived index.
+    pub fn clear_attachment_ocr_cache(&self) -> Result<(), Box<dyn Error + Send + Sync>> {
+        let _reindex = REINDEX_LOCK
+            .lock()
+            .map_err(|_| io::Error::other("reindex lock poisoned"))?;
+        self.db
+            .lock()
+            .map_err(|_| io::Error::other("index lock poisoned"))?
+            .execute("DELETE FROM attachment_ocr", [])?;
+        Ok(())
     }
 
     pub fn search_filtered(
@@ -378,6 +442,9 @@ impl Vault {
     }
 
     fn reindex(&self) -> Result<(), Box<dyn Error + Send + Sync>> {
+        let _reindex = REINDEX_LOCK
+            .lock()
+            .map_err(|_| io::Error::other("reindex lock poisoned"))?;
         let mut paths = Vec::new();
         collect_documents(&self.root, &self.root, &mut paths)?;
         let mut documents = Vec::new();
@@ -399,7 +466,12 @@ impl Vault {
                         .map(|tag| (relative.clone(), tag)),
                 );
                 documents.push((relative, title, content));
-            } else if let Some(extractor) = &self.extractor {
+            } else if let Some(extractor) = self
+                .extractor
+                .read()
+                .map_err(|_| io::Error::other("attachment extractor lock poisoned"))?
+                .clone()
+            {
                 let metadata = fs::metadata(&path)?;
                 let size = metadata.len() as i64;
                 let modified_ns = metadata

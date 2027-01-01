@@ -2,9 +2,483 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
+use rusqlite::Connection;
 use serde_json::Value;
 use std::fs;
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 use tower::ServiceExt;
+
+struct BlockingExtractor {
+    started: mpsc::Sender<()>,
+    release: Mutex<mpsc::Receiver<()>>,
+}
+
+impl notes_core::AttachmentTextExtractor for BlockingExtractor {
+    fn extract_text(
+        &self,
+        _path: &std::path::Path,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        let _ = self.started.send(());
+        self.release
+            .lock()
+            .unwrap()
+            .recv()
+            .map_err(|error| Box::<dyn std::error::Error + Send + Sync>::from(error))?;
+        Ok("ocralphacompletemarker".to_owned())
+    }
+}
+
+#[tokio::test]
+async fn switching_libraries_during_initial_ocr_leaves_the_active_library_indexed() {
+    let temp = tempfile::tempdir().unwrap();
+    let first_library = temp.path().join("first-library");
+    let second_library = temp.path().join("second-library");
+    fs::create_dir_all(&first_library).unwrap();
+    fs::create_dir_all(&second_library).unwrap();
+    fs::write(first_library.join("scan.pdf"), b"fixture").unwrap();
+    fs::write(
+        second_library.join("active.md"),
+        "secondlibraryactiveindexmarker",
+    )
+    .unwrap();
+
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let index_path = temp.path().join("state/index.sqlite3");
+    let app = router(ApiState::with_attachment_extractor(
+        index_path.clone(),
+        Arc::new(BlockingExtractor {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+        }),
+    ));
+    let enabled = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/settings/ocr")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"enabled":true}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(enabled.status(), StatusCode::OK);
+
+    let first_open_app = app.clone();
+    let first_open_path = first_library.clone();
+    let first_open = tokio::spawn(async move {
+        first_open_app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/library/open")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({"path": first_open_path}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    });
+    tokio::task::spawn_blocking(move || started_rx.recv_timeout(Duration::from_secs(5)))
+        .await
+        .unwrap()
+        .expect("first library indexing should reach the blocking extractor");
+    assert_eq!(first_open.await.unwrap().status(), StatusCode::OK);
+
+    let second_open = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"path": second_library}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second_open.status(), StatusCode::OK);
+
+    // Give the second, fast Markdown-only scan a chance to finish while the
+    // first library's OCR scan is still held at the extractor.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let _ = release_tx.send(());
+
+    let index_directory = temp.path().join("state");
+    let indexed_active_library = tokio::time::timeout(Duration::from_secs(5), async move {
+        loop {
+            let directory = index_directory.clone();
+            let indexed = tokio::task::spawn_blocking(move || {
+                fs::read_dir(directory)
+                    .unwrap()
+                    .flatten()
+                    .filter(|entry| {
+                        entry.file_name().to_string_lossy().starts_with("index-")
+                            && entry
+                                .path()
+                                .extension()
+                                .is_some_and(|extension| extension == "sqlite3")
+                    })
+                    .any(|entry| {
+                        Connection::open(entry.path())
+                            .and_then(|db| {
+                                db.query_row(
+                                    "SELECT EXISTS(SELECT 1 FROM note_fts WHERE body LIKE ?1)",
+                                    ["%secondlibraryactiveindexmarker%"],
+                                    |row| row.get::<_, bool>(0),
+                                )
+                            })
+                            .unwrap_or(false)
+                    })
+            })
+            .await
+            .unwrap();
+            if indexed {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert!(
+        indexed_active_library.is_ok(),
+        "the active library should eventually get its own index"
+    );
+    let index_directory = temp.path().join("state");
+    let stale_library_marker_in_active_index = tokio::task::spawn_blocking(move || {
+        fs::read_dir(index_directory)
+            .unwrap()
+            .flatten()
+            .filter(|entry| {
+                entry.file_name().to_string_lossy().starts_with("index-")
+                    && entry
+                        .path()
+                        .extension()
+                        .is_some_and(|extension| extension == "sqlite3")
+            })
+            .any(|entry| {
+                Connection::open(entry.path())
+                    .and_then(|db| {
+                        let active: bool = db.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM note_fts WHERE body LIKE ?1)",
+                            ["%secondlibraryactiveindexmarker%"],
+                            |row| row.get(0),
+                        )?;
+                        let stale: bool = db.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM note_fts WHERE body LIKE ?1)",
+                            ["%ocralphacompletemarker%"],
+                            |row| row.get(0),
+                        )?;
+                        Ok::<_, rusqlite::Error>(active && stale)
+                    })
+                    .unwrap_or(false)
+            })
+    })
+    .await
+    .unwrap();
+    assert!(
+        !stale_library_marker_in_active_index,
+        "a completed scan from the previous library must not replace the active library index"
+    );
+}
+
+#[tokio::test]
+async fn opening_library_returns_while_initial_ocr_is_still_running() {
+    let temp = tempfile::tempdir().unwrap();
+    let library = temp.path().join("library");
+    fs::create_dir_all(&library).unwrap();
+    fs::write(library.join("ready.md"), "markdown-ready-marker").unwrap();
+    fs::write(library.join("scan.pdf"), b"fixture").unwrap();
+
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let extractor = Arc::new(BlockingExtractor {
+        started: started_tx,
+        release: Mutex::new(release_rx),
+    });
+    let index_path = temp.path().join("state/index.sqlite3");
+    let app = router(ApiState::with_attachment_extractor(
+        index_path.clone(),
+        extractor,
+    ));
+    let enabled = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/settings/ocr")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"enabled":true}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(enabled.status(), StatusCode::OK);
+    let open_app = app.clone();
+    let open_path = library.clone();
+    let opening = tokio::spawn(async move {
+        open_app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/library/open")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({"path": open_path}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    });
+
+    tokio::task::spawn_blocking(move || started_rx.recv_timeout(Duration::from_secs(5)))
+        .await
+        .unwrap()
+        .expect("initial indexing should reach the blocking extractor");
+
+    let response = tokio::time::timeout(Duration::from_millis(200), opening).await;
+    if response.is_err() {
+        let _ = release_tx.send(());
+        panic!("opening should not wait for OCR");
+    }
+    let response = response
+        .expect("opening should not wait for OCR")
+        .expect("open task should complete");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let listed = tokio::time::timeout(
+        Duration::from_millis(200),
+        app.clone().oneshot(
+            Request::builder()
+                .uri("/api/notes")
+                .body(Body::empty())
+                .unwrap(),
+        ),
+    )
+    .await
+    .expect("listing Markdown notes should not wait for OCR")
+    .unwrap();
+    assert_eq!(listed.status(), StatusCode::OK);
+    let notes: Vec<Value> =
+        serde_json::from_slice(&to_bytes(listed.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(notes, [serde_json::json!({"path": "ready.md"})]);
+    let _ = release_tx.send(());
+
+    let found = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/search?q=ocralphacompletemarker")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(found.status(), StatusCode::OK);
+    let hits: Vec<Value> =
+        serde_json::from_slice(&to_bytes(found.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(hits.len(), 1, "background OCR should reach search");
+
+    let disabled = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/settings/ocr")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"enabled":false}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(disabled.status(), StatusCode::OK);
+    let empty = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/search?q=ocralphacompletemarker")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let hits: Vec<Value> =
+        serde_json::from_slice(&to_bytes(empty.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert!(hits.is_empty(), "disabled OCR text should leave the index");
+}
+
+#[tokio::test]
+async fn disabling_ocr_waits_for_in_flight_extraction_to_leave_the_index_clean() {
+    let temp = tempfile::tempdir().unwrap();
+    let library = temp.path().join("library");
+    fs::create_dir_all(&library).unwrap();
+    fs::write(library.join("scan.pdf"), b"fixture").unwrap();
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let app = router(ApiState::with_attachment_extractor(
+        temp.path().join("state/index.sqlite3"),
+        Arc::new(BlockingExtractor {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+        }),
+    ));
+    let enabled = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/settings/ocr")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"enabled":true}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(enabled.status(), StatusCode::OK);
+    let opened = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"path": library}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened.status(), StatusCode::OK);
+    tokio::task::spawn_blocking(move || started_rx.recv_timeout(Duration::from_secs(5)))
+        .await
+        .unwrap()
+        .expect("initial OCR should be in flight");
+
+    let disable_app = app.clone();
+    let mut disabling = tokio::spawn(async move {
+        disable_app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/settings/ocr")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"enabled":false}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    });
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), &mut disabling)
+            .await
+            .is_err(),
+        "disabling OCR must wait until in-flight extraction can be reconciled"
+    );
+    let _ = release_tx.send(());
+    assert_eq!(disabling.await.unwrap().status(), StatusCode::OK);
+
+    let empty = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/search?q=ocralphacompletemarker")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let hits: Vec<Value> =
+        serde_json::from_slice(&to_bytes(empty.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert!(
+        hits.is_empty(),
+        "OCR disabled response must leave no OCR hits"
+    );
+}
+
+#[tokio::test]
+async fn attachment_extraction_is_disabled_until_enabled_in_settings() {
+    let temp = tempfile::tempdir().unwrap();
+    let library = temp.path().join("library");
+    fs::create_dir_all(&library).unwrap();
+    fs::write(library.join("scan.pdf"), b"fixture").unwrap();
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let app = router(ApiState::with_attachment_extractor(
+        temp.path().join("state/index.sqlite3"),
+        Arc::new(BlockingExtractor {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+        }),
+    ));
+
+    let opened = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/library/open")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"path": library}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened.status(), StatusCode::OK);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(matches!(
+        started_rx.try_recv(),
+        Err(mpsc::TryRecvError::Empty)
+    ));
+
+    let enabled = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/settings/ocr")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"enabled":true}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(enabled.status(), StatusCode::OK);
+    let setting: Value =
+        serde_json::from_slice(&to_bytes(enabled.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(setting["enabled"], true);
+
+    tokio::task::spawn_blocking(move || started_rx.recv_timeout(Duration::from_secs(5)))
+        .await
+        .unwrap()
+        .expect("enabling attachment indexing should start extraction");
+    let _ = release_tx.send(());
+}
+
+#[tokio::test]
+async fn enabling_ocr_reports_when_resources_are_unavailable() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = router(ApiState::new(temp.path().join("state/index.sqlite3")));
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/settings/ocr")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"enabled":true}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let setting: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(setting["available"], false);
+    assert_eq!(setting["enabled"], false);
+}
 
 use notes_api::{ApiState, router};
 
@@ -120,7 +594,18 @@ async fn external_note_changes_are_reindexed_without_a_search_request() {
         .unwrap();
     assert_eq!(opened.status(), StatusCode::OK);
 
-    let index = Connection::open(index_path).unwrap();
+    let index_file = fs::read_dir(index_path.parent().unwrap())
+        .unwrap()
+        .flatten()
+        .find(|entry| {
+            entry.file_name().to_string_lossy().starts_with("index-")
+                && entry
+                    .path()
+                    .extension()
+                    .is_some_and(|extension| extension == "sqlite3")
+        })
+        .unwrap();
+    let index = Connection::open(index_file.path()).unwrap();
     fs::write(&note, "externalmarker radio notes").unwrap();
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {

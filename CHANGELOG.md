@@ -7,6 +7,18 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Planned
 - Future editor/view items: additional color themes, full-screen rendered preview, and a draggable source/preview divider.
 
+## [0.1.0-alpha.16] - 2027-01-01
+
+### Added
+- Make attachment text extraction opt-in, disabled by default, and configurable in Settings.
+
+### Fixed
+- Return from opening a library before initial attachment extraction completes, keeping the UI and other API requests responsive while indexing runs in the background.
+- Serialize reindexing across library switches so a delayed scan from the previous library cannot replace the active library's search index.
+
+### Changed
+- Bump the app and crate versions to `0.1.0-alpha.16` (Windows MSI numeric version `0.1.0.16`).
+
 ## [0.1.0-alpha.15] - 2027-01-01
 
 ### Fixed
@@ -138,7 +150,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or broader MCP note operations yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.15...HEAD
+[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.16...HEAD
+[0.1.0-alpha.16]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.15...v0.1.0-alpha.16
 [0.1.0-alpha.15]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.14...v0.1.0-alpha.15
 [0.1.0-alpha.14]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.11...v0.1.0-alpha.14
 [0.1.0-alpha.10]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.9...v0.1.0-alpha.10

@@ -94,6 +94,7 @@ Build a polished personal knowledge and document system that combines the solid,
 ### Phase 3 — Polished home and preferences (partially delivered ahead of sequence)
 
 - Delivered in alpha 0.1.0-alpha.9: a landing page with recent notes and launch actions for search, note creation, and switching libraries.
+- The alpha.12 branch adds a note-creation dialog that accepts a title and an existing or typed library-relative destination; new nested folders are created when the note is saved.
 - Still needed: a dedicated settings page with practical preferences, starting with system/light/dark theme selection.
 - Later editor/view features: additional color themes/palettes beyond the basic system/light/dark modes; an option to show the rendered preview full-screen; and a draggable split-pane divider to resize the Markdown source and rendered preview areas.
 - Keep first-run usable with defaults; settings should clarify behavior, not become a setup tax.

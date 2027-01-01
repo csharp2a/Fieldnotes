@@ -40,6 +40,24 @@ fn single_word_search_matches_token_prefixes() {
 }
 
 #[test]
+fn literal_punctuation_queries_do_not_fail_fts_parsing() {
+    let temp = tempfile::tempdir().unwrap();
+    let vault_path = temp.path().join("vault");
+    fs::create_dir_all(&vault_path).unwrap();
+    fs::write(
+        vault_path.join("C++ Guide.md"),
+        "A short guide about C++ radios and notation",
+    )
+    .unwrap();
+    let vault = Vault::open(&vault_path, temp.path().join("index.sqlite3")).unwrap();
+
+    let hits = vault.search("C++").unwrap();
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].title, "C++ Guide");
+}
+
+#[test]
 fn next_search_observes_external_file_changes() {
     let temp = tempfile::tempdir().unwrap();
     let vault_path = temp.path().join("vault");

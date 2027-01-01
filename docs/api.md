@@ -144,7 +144,7 @@ Search uses SQLite FTS5 syntax, not GitHub code search or a custom query languag
 - `antenna*` — prefix match.
 - Parentheses group expressions, e.g. `(antenna OR dipole) AND analyzer`.
 
-If the query is malformed, the server returns `400` with a JSON error. Clients should URL-encode the whole query string; `curl --get --data-urlencode` does this correctly.
+If a query contains literal punctuation without FTS operators, the server quotes it so it does not fail FTS parsing; SQLite's tokenizer still treats most punctuation as a word separator, so queries like `C++` can match broadly. If the query uses FTS operators and is malformed, the server returns `400` with a JSON error. Clients should URL-encode the whole query string; `curl --get --data-urlencode` does this correctly.
 
 ### Folder filter
 

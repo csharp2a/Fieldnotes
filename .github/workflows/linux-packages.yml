@@ -108,6 +108,33 @@ jobs:
         working-directory: apps/desktop
         run: pnpm tauri build --bundles deb,appimage
 
+      - name: Add Debian upgrade compatibility for Markdown Notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="$(find target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$deb"
+          version="$(dpkg-deb -f "$deb" Version)"
+          package_root="$RUNNER_TEMP/fieldnotes-deb"
+          rebuilt="$RUNNER_TEMP/Fieldnotes.deb"
+          dpkg-deb --raw-extract "$deb" "$package_root"
+          python3 - "$package_root/DEBIAN/control" "$version" <<'PY'
+          import pathlib
+          import sys
+
+          control = pathlib.Path(sys.argv[1])
+          version = sys.argv[2]
+          text = control.read_text().rstrip()
+          text += (
+              f"\nReplaces: markdown-notes (<< {version})"
+              f"\nBreaks: markdown-notes (<< {version})\n"
+          )
+          control.write_text(text)
+          PY
+          dpkg-deb --build --root-owner-group "$package_root" "$rebuilt"
+          mv "$rebuilt" "$deb"
+          bash scripts/check-deb-upgrade.sh "$deb"
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:

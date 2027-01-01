@@ -16,7 +16,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Changed
 - Update API and MCP search guidance for literal punctuation and FTS tokenization.
-- Realign the delivery roadmap with actual status: Phase 0 runtime/data-safety validation is complete, including Craig’s sign-off of the installed alpha.10 Windows MSI; Phase 1 search acceptance checks are signed off on an unmerged branch, with PR review and exact-commit CI still ahead; OCR is implemented on `main` with installed-app runtime validation outstanding; the alpha.9 landing page is delivered ahead of sequence, while settings remain.
+- Record future editor/view roadmap items: additional color themes, full-screen rendered preview, and a draggable source/preview divider.
+- Realign the delivery roadmap with actual status: Phase 0 runtime/data-safety validation is complete, including Craig’s sign-off of the installed alpha.10 Windows MSI; Phase 1 search is complete on `main` via PR #6, with PR-head Linux and Windows package workflows passing; OCR is implemented on `main` with installed-app runtime validation outstanding; the alpha.9 landing page is delivered ahead of sequence, while settings remain.
 
 ## [0.1.0-alpha.10] - 2026-12-31
 

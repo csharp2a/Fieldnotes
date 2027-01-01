@@ -76,15 +76,14 @@ Build a polished personal knowledge and document system that combines the solid,
 - Protect note data: core/API tests cover external edits and conflict-copy preservation. On commit `455149b`'s Linux DEB payload, exercised from an extracted package against a disposable copy of `~/csharp-vault`, a clean external edit appeared in the open editor with a reload notice; after a competing external edit with a dirty local draft, the app preserved the disk version in the original and saved the local draft to one conflict copy, then switched the editor to that copy. Restarting with the same isolated state restored the library. Missing-index rebuild and a basic outside-root search check are also recorded above. These are historical, package-specific Linux observations; Craig’s later report above closes the Phase 0 validation gates. OneDrive/FUSE latency behavior remains outside the accepted local-indexing check.
 - Keep packaging/version metadata, changelog, and CI aligned. CI passing is necessary, but does not replace installed-app runtime checks.
 
-### Phase 1 — Search experience (acceptance checks complete on branch; not merged)
+### Phase 1 — Search experience (complete on `main`; merged via PR #6)
 
 - Delivered on `main`: shared local FTS search, folder/tag filters, snippets, single-word prefix matching (so `elastic` finds `Elasticsearch`), documented HTTP search, and a search-only MCP adapter. The API/MCP were delivered early to meet the day-one integration requirement; MCP is not a substitute for the API.
-- Implemented on `feat/phase1-search-keyboard`: Ctrl/Meta+K focus, arrow navigation, Home/End, Enter activation, Escape return/clear, live search status, distinct empty-library/no-results/error states, FTS query guidance, and per-library saved searches stored locally on the device.
-- Automated verification: `node --test apps/desktop/tests/*.test.mjs` passed (17 tests); `cargo test -p notes-core` passed (8 tests); `pnpm --dir apps/desktop build` passed. Tests cover saved-search identity/isolation and malformed storage, keyboard boundary transitions, query/error state handling, and startup refresh de-duplication.
+- PR #6 adds Ctrl/Meta+K focus, arrow navigation, Home/End, Enter activation, Escape return/clear, live search status, distinct empty-library/no-results/error states, FTS query guidance, and per-library saved searches stored locally on the device.
+- Verification: all 17 desktop JS tests, `cargo test --workspace`, and the desktop TypeScript/Vite build passed. Both hosted Linux package and Windows MSI workflows passed on the exact PR head `3f4597cbfa724395469129489e8a7ce023fd61b1`; the squash merge to `main` is `c7f6049a803bfaf0d13c096b6b2cd1d0990d5799`.
 - Native Tauri GUI verification used one app process and isolated XDG state with a disposable local copy of `~/csharp-vault` plus synthetic ranking/navigation notes (90 notes total). Search for `analyzer` returned six results, with the stronger synthetic match first and the weaker match third. The saved `analyzer` search was present after app restart; selecting it restored the query and six results. The earlier startup `database is locked` toast did not recur after the StrictMode startup-refresh de-duplication fix. Native GUI smoke also confirmed Ctrl/Meta+K, ArrowDown, and Home interaction.
 - Browser frontend harness verification covered the full navigation boundaries (ArrowDown, Home, ArrowUp back to input, End, Escape), Enter activation, saved query/folder/tag restoration after reload, malformed-query error remaining distinct from refresh errors, and empty-library versus no-results presentation. These checks exercise the frontend against a local API test backend; they are not represented as native Tauri GUI checks.
 - Search behavior checks covered phrases, AND/OR/NOT, prefix, Unicode, nested folders, root scoping, punctuation, and ranking. `C++` is accepted without an FTS syntax error, but can match broadly because SQLite tokenizes punctuation as a word separator.
-- Phase 1 acceptance checks are signed off for this local branch. The feature is not merged; normal PR review and exact-commit CI remain required before it can be called delivered on `main` or packaged.
 
 ### Phase 2 — OCR and document search (implementation in review; not complete)
 
@@ -96,6 +95,7 @@ Build a polished personal knowledge and document system that combines the solid,
 
 - Delivered in alpha 0.1.0-alpha.9: a landing page with recent notes and launch actions for search, note creation, and switching libraries.
 - Still needed: a dedicated settings page with practical preferences, starting with system/light/dark theme selection.
+- Later editor/view features: additional color themes/palettes beyond the basic system/light/dark modes; an option to show the rendered preview full-screen; and a draggable split-pane divider to resize the Markdown source and rendered preview areas.
 - Keep first-run usable with defaults; settings should clarify behavior, not become a setup tax.
 
 ### Phase 4 — LAN web access for phones (not started)
@@ -112,7 +112,7 @@ Build a polished personal knowledge and document system that combines the solid,
 
 ### Current sequence correction
 
-The work did jump ahead: the landing page (Phase 3) shipped before Phase 1 search polish, and OCR (Phase 2) was implemented before the Phase 0 reliability checks and remaining Phase 1 work were complete. Keep PR #4 separate and do not treat OCR as complete just because CI passed. Phase 0 runtime/data-safety validation and Phase 1 search acceptance checks are now complete locally; Phase 1 still needs normal PR review and exact-commit CI before delivery on `main`. Then complete Phase 2 installed-package OCR validation and return to the remaining Phase 3 settings work. The already delivered landing page and API/MCP remain in place; this is a roadmap correction, not a rollback.
+The work did jump ahead: the landing page (Phase 3) shipped before Phase 1 search polish, and OCR (Phase 2) was implemented before the Phase 0 reliability checks and remaining Phase 1 work were complete. Phase 0 runtime/data-safety validation and Phase 1 search acceptance are now complete on `main`; PR #6 is merged and its PR-head Linux and Windows workflows passed. Next, complete Phase 2 installed-package OCR validation, then return to the remaining Phase 3 settings work. The already delivered landing page and API/MCP remain in place; this is a roadmap correction, not a rollback.
 
 ## Beta exit criteria
 

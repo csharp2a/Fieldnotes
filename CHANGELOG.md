@@ -5,6 +5,17 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Add a new-note dialog with a title, existing-folder suggestions, and an editable library-relative destination; create nested folders when the note is saved.
+
+### Fixed
+- Keep unsaved new-note drafts out of the on-disk refresh loop so the five-second poll does not request a file that has not been saved yet.
+
+### Planned
+- Future editor/view items: additional color themes, full-screen rendered preview, and a draggable source/preview divider.
+
+## [0.1.0-alpha.11] - 2027-01-01
+
+### Added
 - Add desktop search keyboard navigation, a clear-on-Escape path, live result status, and distinct empty-library, no-results, and search-error states.
 - Add local per-library saved searches and in-app FTS query syntax guidance.
 
@@ -16,7 +27,6 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Changed
 - Update API and MCP search guidance for literal punctuation and FTS tokenization.
-- Record future editor/view roadmap items: additional color themes, full-screen rendered preview, and a draggable source/preview divider.
 - Realign the delivery roadmap with actual status: Phase 0 runtime/data-safety validation is complete, including Craig’s sign-off of the installed alpha.10 Windows MSI; Phase 1 search is complete on `main` via PR #6, with PR-head Linux and Windows package workflows passing; OCR is implemented on `main` with installed-app runtime validation outstanding; the alpha.9 landing page is delivered ahead of sequence, while settings remain.
 
 ## [0.1.0-alpha.10] - 2026-12-31

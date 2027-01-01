@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent as ReactFormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { classifyExternalNoteChange } from "./external-note-sync.mjs";
 import { nextSearchFocusIndex } from "./search-navigation.mjs";
 import { isSearchNoResults, isSearchApiError } from "./search-state.mjs";
 import { runStartupRefreshOnce } from "./startup-refresh.mjs";
 import { loadSavedSearches, makeSavedSearch, removeSavedSearch, savedSearchesStorageKey, upsertSavedSearch, type SavedSearch } from "./saved-searches.mjs";
+import { buildNewNotePath, shouldRefreshActiveNote } from "./new-note.mjs";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { join } from "@tauri-apps/api/path";
@@ -11,7 +12,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 type NoteRef = { path: string };
-type Note = { path: string; content: string };
+type Note = { path: string; content: string; isNew?: boolean };
 type SearchHit = { path: string; title: string; snippet: string };
 type Library = { open: boolean; root: string | null };
 type FolderNode = { path: string; name: string; folders: FolderNode[]; notes: NoteRef[] };
@@ -228,6 +229,10 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [loadingLibrary, setLoadingLibrary] = useState(true);
+  const [newNoteDialogOpen, setNewNoteDialogOpen] = useState(false);
+  const [newNoteName, setNewNoteName] = useState("Untitled");
+  const [newNoteFolder, setNewNoteFolder] = useState("");
+  const [newNoteError, setNewNoteError] = useState("");
   const [recentPaths, setRecentPaths] = useState<string[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [preview, setPreview] = useState(true);
@@ -282,12 +287,13 @@ function App() {
       refreshing = true;
       const current = activeRef.current;
       try {
-        setNotes(await api<NoteRef[]>("/api/notes"));
-        if (current) {
-          const path = encodeURIComponent(current.path).replace(/%2F/gi, "/");
+        const refreshedNotes = await api<NoteRef[]>("/api/notes");
+        setNotes(refreshedNotes);
+        if (shouldRefreshActiveNote(current, refreshedNotes.map((note) => note.path))) {
+          const path = encodeURIComponent(current!.path).replace(/%2F/gi, "/");
           const diskNote = await api<Note>(`/api/notes/${path}`);
           const latest = activeRef.current;
-          if (latest?.path === current.path) {
+          if (latest?.path === current!.path) {
             const change = classifyExternalNoteChange(latest.content, draftRef.current, diskNote.content);
             if (change === "reload") {
               activeRef.current = diskNote;
@@ -334,9 +340,29 @@ function App() {
   };
   const startNewNote = () => {
     if (!discardIfDirty()) return;
-    setActive({ path: "Untitled.md", content: "" });
-    setDraft("# Untitled\n\n");
+    setNewNoteName("Untitled");
+    setNewNoteFolder("");
+    setNewNoteError("");
     setMessage("");
+    setNewNoteDialogOpen(true);
+  };
+
+  const createNewNote = (event: ReactFormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      const path = buildNewNotePath(newNoteName, newNoteFolder);
+      if (notes.some((note) => note.path.toLocaleLowerCase() === path.toLocaleLowerCase())) {
+        setNewNoteError(`A note already exists at ${path}. Choose another name or folder.`);
+        return;
+      }
+      const title = path.split("/").pop()?.replace(/\.md$/i, "") ?? newNoteName.trim();
+      setActive({ path, content: "", isNew: true });
+      setDraft(`# ${title}\n\n`);
+      setMessage("");
+      setNewNoteDialogOpen(false);
+    } catch (error) {
+      setNewNoteError(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const showHome = () => {
@@ -390,13 +416,13 @@ function App() {
       await api<void>(`/api/notes/${encodeURIComponent(active.path).replace(/%2F/gi, "/")}`, {
         method: "PUT", body: JSON.stringify({ expected_content: active.content, content: draft }),
       });
-      setActive({ ...active, content: draft });
+      setActive({ ...active, content: draft, isNew: false });
       recordRecent(active.path);
       setNotes(await api<NoteRef[]>("/api/notes"));
       setMessage("Saved");
     } catch (error) {
       if (error instanceof ApiRequestError && error.conflictFile) {
-        const conflictNote = { path: error.conflictFile, content: draft };
+        const conflictNote = { path: error.conflictFile, content: draft, isNew: false };
         setActive(conflictNote);
         setDraft(draft);
         recordRecent(error.conflictFile);
@@ -584,7 +610,7 @@ function App() {
     </section>
     <section className="main-panel">
       <header className="topbar">
-        <div className="breadcrumbs">Library <span>/</span> <strong>{title}</strong>{dirty && <i>Unsaved</i>}</div>
+        <div className="breadcrumbs"><span>Library</span>{active?.path.split(/[\\/]/).slice(0, -1).filter(Boolean).map((folder) => <Fragment key={folder}><span>/</span><strong>{folder}</strong></Fragment>)}<span>/</span><strong>{title}</strong>{dirty && <i>Unsaved</i>}</div>
         <div className="top-actions"><span className="save-status">{message}</span>{active && <button className="view-toggle" onClick={() => setPreview(!preview)}>{preview ? "Preview on" : "Preview off"}</button>}<button className="save-button" disabled={!dirty || busy} onClick={() => void save()}>{busy ? "Working…" : "Save note"}<kbd>⌘S</kbd></button></div>
       </header>
       {!library.open ? <section className="welcome">
@@ -596,6 +622,25 @@ function App() {
       </section> : <HomeView notes={notes} recentNotes={recentNotes} dashboardNotes={dashboardNotes} libraryRoot={library.root} onNewNote={startNewNote} onOpenLibrary={() => void openLibrary()} onOpenNote={(path) => void openNote(path)} onSearch={() => focusSearch()} />}
       {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")}>×</button></div>}
     </section>
+    {newNoteDialogOpen && <div className="dialog-backdrop">
+      <form className="new-note-dialog" role="dialog" aria-modal="true" aria-labelledby="new-note-dialog-title" onSubmit={createNewNote} onKeyDown={(event) => {
+        if (event.key === "Escape") { event.preventDefault(); setNewNoteDialogOpen(false); }
+      }}>
+        <span className="eyebrow">NEW MARKDOWN NOTE</span>
+        <h2 id="new-note-dialog-title">Choose a title and location</h2>
+        <label htmlFor="new-note-name">Note name</label>
+        <input id="new-note-name" autoFocus value={newNoteName} onChange={(event) => setNewNoteName(event.target.value)} placeholder="Meeting notes" />
+        <label htmlFor="new-note-folder">Folder in this library</label>
+        <input id="new-note-folder" list="new-note-folder-options" value={newNoteFolder} onChange={(event) => setNewNoteFolder(event.target.value)} placeholder="Leave blank for library root" aria-describedby="new-note-folder-help" />
+        <datalist id="new-note-folder-options">{searchFolders.map((folder) => <option key={folder} value={folder} />)}</datalist>
+        <p id="new-note-folder-help">Choose an existing folder or enter a relative path such as <code>Research/Radio</code>. New folders are created when you save. Paths stay inside the active library.</p>
+        {newNoteError && <p className="new-note-error" role="alert">{newNoteError}</p>}
+        <div className="new-note-dialog-actions">
+          <button type="button" className="new-note-cancel" onClick={() => setNewNoteDialogOpen(false)}>Cancel</button>
+          <button type="submit" className="primary-button">Create note</button>
+        </div>
+      </form>
+    </div>}
     {loadingLibrary && <div className="loading-overlay" role="status" aria-live="polite">
       <span className="loading-spinner" aria-hidden="true" />
       <div><strong>Loading your library…</strong><p>This may take several minutes depending on your storage.</p></div>

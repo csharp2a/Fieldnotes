@@ -15,7 +15,8 @@ pub trait AttachmentTextExtractor: Send + Sync {
 pub struct TesseractPdfiumExtractor {
     tesseract: PathBuf,
     tessdata: PathBuf,
-    pdfium: PathBuf,
+    pdfium_path: PathBuf,
+    pdfium: Mutex<Option<pdfium_render::prelude::Pdfium>>,
 }
 
 impl TesseractPdfiumExtractor {
@@ -23,7 +24,8 @@ impl TesseractPdfiumExtractor {
         Self {
             tesseract,
             tessdata,
-            pdfium,
+            pdfium_path: pdfium,
+            pdfium: Mutex::new(None),
         }
     }
 
@@ -89,8 +91,17 @@ impl TesseractPdfiumExtractor {
 
     fn extract_pdf(&self, path: &Path) -> Result<String, Box<dyn Error + Send + Sync>> {
         use pdfium_render::prelude::*;
-        let bindings = Pdfium::bind_to_library(&self.pdfium)?;
-        let pdfium = Pdfium::new(bindings);
+        let mut pdfium = self
+            .pdfium
+            .lock()
+            .map_err(|_| io::Error::other("PDFium lock is poisoned"))?;
+        if pdfium.is_none() {
+            let bindings = Pdfium::bind_to_library(&self.pdfium_path)?;
+            *pdfium = Some(Pdfium::new(bindings));
+        }
+        let pdfium = pdfium
+            .as_ref()
+            .ok_or_else(|| io::Error::other("PDFium was not initialized"))?;
         let document = pdfium.load_pdf_from_file(path, None)?;
         let mut pages = Vec::new();
         for page in document.pages().iter() {

@@ -7,6 +7,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Planned
 - Future editor/view items: additional color themes, full-screen rendered preview, and a draggable source/preview divider.
 
+## [0.1.0-alpha.15] - 2027-01-01
+
+### Fixed
+- Resolve bundled OCR/PDFium files from Tauri's `resources/` directory and retain one initialized PDFium instance so multiple PDFs can be indexed in one app process.
+- Bump the app and crate versions to `0.1.0-alpha.15` (Windows MSI numeric version `0.1.0.15`).
+
 ## [0.1.0-alpha.14] - 2027-01-01
 
 ### Changed
@@ -132,7 +138,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or broader MCP note operations yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.14...HEAD
+[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.15...HEAD
+[0.1.0-alpha.15]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.14...v0.1.0-alpha.15
 [0.1.0-alpha.14]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.11...v0.1.0-alpha.14
 [0.1.0-alpha.10]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.9...v0.1.0-alpha.10
 [0.1.0-alpha.9]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.8...v0.1.0-alpha.9

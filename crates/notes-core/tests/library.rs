@@ -144,6 +144,85 @@ fn search_indexes_ocr_text_for_images_without_modifying_the_image() {
     assert_eq!(fs::read(image).unwrap(), original);
 }
 
+fn write_text_pdf(path: &std::path::Path, text: &str) {
+    let stream = format!("BT /F1 28 Tf 60 700 Td ({text}) Tj ET");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>".to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        format!("<< /Length {} >>\nstream\n{}\nendstream", stream.len(), stream),
+    ];
+    let mut pdf = b"%PDF-1.4\n".to_vec();
+    let mut offsets = vec![0usize];
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend_from_slice(format!("{} 0 obj\n{}\nendobj\n", index + 1, object).as_bytes());
+    }
+    let xref = pdf.len();
+    pdf.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+    );
+    for offset in offsets.iter().skip(1) {
+        pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    fs::write(path, pdf).unwrap();
+}
+
+#[test]
+fn extracts_text_from_multiple_pdfs_with_one_extractor() {
+    let resources = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../apps/desktop/src-tauri/resources");
+    #[cfg(target_os = "windows")]
+    let tesseract = resources.join("ocr/tesseract.exe");
+    #[cfg(not(target_os = "windows"))]
+    let tesseract = resources.join("ocr/tesseract");
+    #[cfg(target_os = "windows")]
+    let pdfium = resources.join("pdfium/pdfium.dll");
+    #[cfg(target_os = "linux")]
+    let pdfium = resources.join("pdfium/libpdfium.so");
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    let pdfium = resources.join("pdfium/libpdfium.so");
+    let tessdata = resources.join("ocr/tessdata");
+    assert!(
+        tesseract.is_file(),
+        "bundled Tesseract is required for this test"
+    );
+    assert!(pdfium.is_file(), "bundled PDFium is required for this test");
+    assert!(
+        tessdata.join("eng.traineddata").is_file(),
+        "bundled English model is required for this test"
+    );
+
+    let temp = tempfile::tempdir().unwrap();
+    let first = temp.path().join("first.pdf");
+    let second = temp.path().join("second.pdf");
+    write_text_pdf(&first, "FIELDNOTES FIRST PDF 1842");
+    write_text_pdf(&second, "FIELDNOTES SECOND PDF 9286");
+    let extractor = notes_core::TesseractPdfiumExtractor::new(tesseract, tessdata, pdfium);
+
+    use notes_core::AttachmentTextExtractor;
+    assert!(
+        extractor
+            .extract_text(&first)
+            .unwrap()
+            .contains("FIRST PDF 1842")
+    );
+    assert!(
+        extractor
+            .extract_text(&second)
+            .unwrap()
+            .contains("SECOND PDF 9286")
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn save_through_library_symlink_cannot_write_outside_root() {

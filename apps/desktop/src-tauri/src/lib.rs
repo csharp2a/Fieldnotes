@@ -16,6 +16,8 @@ impl Drop for ApiEndpoint {
 }
 
 fn bundled_ocr_extractor(resource_dir: PathBuf) -> Option<notes_core::TesseractPdfiumExtractor> {
+    let resource_dir = resource_dir.join("resources");
+
     #[cfg(target_os = "windows")]
     let tesseract = resource_dir.join("ocr/tesseract.exe");
     #[cfg(not(target_os = "windows"))]
@@ -90,4 +92,42 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![api_base_url])
         .run(tauri::generate_context!())
         .expect("error while running local-first notes");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bundled_ocr_extractor;
+    use std::fs;
+
+    #[test]
+    fn finds_ocr_resources_in_the_tauri_resource_subdirectory() {
+        let temp = tempfile::tempdir().unwrap();
+        let resources = temp.path().join("resources");
+        #[cfg(target_os = "windows")]
+        let files = [
+            "ocr/tesseract.exe",
+            "ocr/tessdata/eng.traineddata",
+            "pdfium/pdfium.dll",
+        ];
+        #[cfg(target_os = "linux")]
+        let files = [
+            "ocr/tesseract",
+            "ocr/tessdata/eng.traineddata",
+            "pdfium/libpdfium.so",
+        ];
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+        let files = [
+            "ocr/tesseract",
+            "ocr/tessdata/eng.traineddata",
+            "pdfium/libpdfium.so",
+        ];
+
+        for file in files {
+            let path = resources.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"fixture").unwrap();
+        }
+
+        assert!(bundled_ocr_extractor(temp.path().to_path_buf()).is_some());
+    }
 }

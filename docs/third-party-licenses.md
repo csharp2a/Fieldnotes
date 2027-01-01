@@ -1,6 +1,6 @@
 # Third-party software and licenses
 
-Markdown Notes is licensed under the MIT License; see [`LICENSE`](../LICENSE). The project uses the open-source software listed below. Each component remains under its own license, and applicable copyright/license notices must be preserved when redistributing it. This is a short manual inventory, not a generated transitive-dependency report.
+Fieldnotes is licensed under the MIT License; see [`LICENSE`](../LICENSE). The project uses the open-source software listed below. Each component remains under its own license, and applicable copyright/license notices must be preserved when redistributing it. This is a short manual inventory, not a generated transitive-dependency report.
 
 ## Application dependencies
 

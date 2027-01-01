@@ -1,6 +1,6 @@
 # OCR component notices
 
-Markdown Notes packages local OCR/PDF support components for Linux and Windows. These are separate works; the project’s MIT license does not replace their licenses. Preserve these notices and the vendor-provided license files distributed alongside them.
+Fieldnotes packages local OCR/PDF support components for Linux and Windows. These are separate works; the project’s MIT license does not replace their licenses. Preserve these notices and the vendor-provided license files distributed alongside them.
 
 - **Tesseract OCR** — Linux uses the Ubuntu 24.04 package; Windows uses upstream 5.5.6. Apache License 2.0. Upstream: <https://github.com/tesseract-ocr/tesseract>
 - **English OCR trained data (`eng.traineddata`)** — `tessdata_fast` commit `88169441a5a6de8aa40939d709b3db1ab4270774`. Apache License 2.0. Upstream: <https://github.com/tesseract-ocr/tessdata_fast>

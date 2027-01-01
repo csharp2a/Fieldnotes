@@ -4,11 +4,20 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
-### Added
-- Add a Settings section with persisted System/Light/Dark appearance selection, active-library and saved-search details, and a lower-right app-version status bar.
-
 ### Planned
 - Future editor/view items: additional color themes, full-screen rendered preview, and a draggable source/preview divider.
+
+## [0.1.0-alpha.14] - 2027-01-01
+
+### Changed
+- Rename the public repository and user-facing product branding to Fieldnotes; update the app title, docs, workflow names, and artifact names.
+- Preserve the Tauri application identifier and existing app-data location; include `fieldnotes-mcp` while retaining `notes-mcp` as a compatibility alias.
+- Bump the app and crate versions to `0.1.0-alpha.14` (Windows MSI numeric version `0.1.0.14`).
+
+## [0.1.0-alpha.13] - 2027-01-01
+
+### Added
+- Add a Settings section with persisted System/Light/Dark appearance selection, active-library and saved-search details, and a lower-right app-version status bar.
 
 ## [0.1.0-alpha.12] - 2027-01-01
 
@@ -122,14 +131,15 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or broader MCP note operations yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.10...HEAD
-[0.1.0-alpha.10]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.9...v0.1.0-alpha.10
-[0.1.0-alpha.9]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.8...v0.1.0-alpha.9
-[0.1.0-alpha.8]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.7...v0.1.0-alpha.8
-[0.1.0-alpha.7]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.6...v0.1.0-alpha.7
-[0.1.0-alpha.6]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.5...v0.1.0-alpha.6
-[0.1.0-alpha.5]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
-[0.1.0-alpha.4]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
-[0.1.0-alpha.3]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
-[0.1.0-alpha.2]: https://github.com/csharp2a/local-first-markdown-notes/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
-[0.1.0-alpha.1]: https://github.com/csharp2a/local-first-markdown-notes/tree/v0.1.0-alpha.1
+[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.14...HEAD
+[0.1.0-alpha.14]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.11...v0.1.0-alpha.14
+[0.1.0-alpha.10]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.9...v0.1.0-alpha.10
+[0.1.0-alpha.9]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.8...v0.1.0-alpha.9
+[0.1.0-alpha.8]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.7...v0.1.0-alpha.8
+[0.1.0-alpha.7]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.6...v0.1.0-alpha.7
+[0.1.0-alpha.6]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.5...v0.1.0-alpha.6
+[0.1.0-alpha.5]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
+[0.1.0-alpha.4]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
+[0.1.0-alpha.3]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
+[0.1.0-alpha.2]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
+[0.1.0-alpha.1]: https://github.com/csharp2a/Fieldnotes/tree/v0.1.0-alpha.1

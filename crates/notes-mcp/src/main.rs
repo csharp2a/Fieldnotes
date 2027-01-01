@@ -125,7 +125,7 @@ async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     let root = env::args_os().nth(1).map(PathBuf::from).ok_or_else(|| {
         std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "usage: notes-mcp /absolute/path/to/library",
+            "usage: fieldnotes-mcp /absolute/path/to/library",
         )
     })?;
     let vault = open_vault(&root)?;
@@ -162,7 +162,7 @@ mod tests {
 #[tokio::main]
 async fn main() {
     if let Err(error) = run().await {
-        eprintln!("notes-mcp: {error}");
+        eprintln!("fieldnotes-mcp: {error}");
         process::exit(1);
     }
 }

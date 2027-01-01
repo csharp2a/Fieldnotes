@@ -1,9 +1,9 @@
 [package]
 name = "notes-desktop"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.14"
 license = "MIT"
-description = "A Tauri App"
-authors = ["you"]
+description = "Fieldnotes local-first Markdown notes application"
+authors = ["Craig"]
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

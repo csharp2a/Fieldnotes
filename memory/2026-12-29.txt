@@ -49,4 +49,4 @@
 - Core/API/search spike: `cargo test --all-targets` passed 3 tests.
 - OCR spike: local English image OCR, scanned-PDF OCR, and native PDF-text extraction exercised; scanned sample had one-character OCR error.
 - Tauri Linux build passed and produced DEB/RPM/AppImage/Pacman bundles; executable remained alive through an 8-second launch check.
-- Private GitHub repo: `https://github.com/csharp2a/local-first-markdown-notes`; initial commit pushed, later updates pending.
+- Public GitHub repository: `https://github.com/csharp2a/Fieldnotes` (renamed from `local-first-markdown-notes`).

@@ -31,7 +31,7 @@ for manifest in "$DATA_DIR"/api-endpoint-*.json; do
     break
   fi
 done
-: "${API_BASE:?Start Markdown Notes or check its API endpoint files}"
+: "${API_BASE:?Start Fieldnotes or check its API endpoint files}"
 ```
 
 The descriptor contains no credentials. It is a local discovery aid, not a security token; the API remains unauthenticated and must not be exposed to a network interface. The endpoint is not guaranteed to survive an app restart. The file schema is versioned independently from the API’s future HTTP versioning.

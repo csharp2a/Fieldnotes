@@ -1,6 +1,6 @@
 [package]
 name = "notes-core"
-version = "0.1.0-alpha.14"
+version = "0.1.0-alpha.15"
 license = "MIT"
 edition = "2024"
 

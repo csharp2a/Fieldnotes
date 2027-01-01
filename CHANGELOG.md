@@ -5,13 +5,18 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- Add a Settings section with persisted System/Light/Dark appearance selection, active-library and saved-search details, and a lower-right app-version status bar.
+
+### Planned
+- Future editor/view items: additional color themes, full-screen rendered preview, and a draggable source/preview divider.
+
+## [0.1.0-alpha.12] - 2027-01-01
+
+### Added
 - Add a new-note dialog with a title, existing-folder suggestions, and an editable library-relative destination; create nested folders when the note is saved.
 
 ### Fixed
 - Keep unsaved new-note drafts out of the on-disk refresh loop so the five-second poll does not request a file that has not been saved yet.
-
-### Planned
-- Future editor/view items: additional color themes, full-screen rendered preview, and a draggable source/preview divider.
 
 ## [0.1.0-alpha.11] - 2027-01-01
 

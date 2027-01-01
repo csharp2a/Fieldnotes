@@ -5,6 +5,7 @@ import { isSearchNoResults, isSearchApiError } from "./search-state.mjs";
 import { runStartupRefreshOnce } from "./startup-refresh.mjs";
 import { loadSavedSearches, makeSavedSearch, removeSavedSearch, savedSearchesStorageKey, upsertSavedSearch, type SavedSearch } from "./saved-searches.mjs";
 import { buildNewNotePath, shouldRefreshActiveNote } from "./new-note.mjs";
+import { readThemePreference, resolveTheme, type ThemePreference } from "./theme-preference.mjs";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { join } from "@tauri-apps/api/path";
@@ -213,6 +214,25 @@ function HomeView({ notes, recentNotes, dashboardNotes, libraryRoot, onNewNote, 
   </section>;
 }
 
+function SettingsView({ theme, onThemeChange, libraryRoot, savedSearchCount, onOpenLibrary }: { theme: ThemePreference; onThemeChange: (theme: ThemePreference) => void; libraryRoot: string | null; savedSearchCount: number; onOpenLibrary: () => void }) {
+  return <section className="settings-view">
+    <header className="settings-heading"><span className="eyebrow">PREFERENCES</span><h2>Settings</h2><p>Review what the app currently uses and adjust the available preferences.</p></header>
+    <section className="settings-group" aria-labelledby="settings-appearance-title">
+      <div><h3 id="settings-appearance-title">Appearance</h3><p>Choose how Fieldnotes looks on this device.</p></div>
+      <label className="settings-control"><span>Theme</span><select aria-label="Appearance theme" value={theme} onChange={(event) => onThemeChange(event.target.value as ThemePreference)}><option value="system">Use system setting</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    </section>
+    <section className="settings-group" aria-labelledby="settings-library-title">
+      <div><h3 id="settings-library-title">Library</h3><p>Notes are ordinary Markdown files in the selected folder.</p></div>
+      <div className="settings-value"><code title={libraryRoot ?? undefined}>{libraryRoot ?? "No library selected"}</code><button className="settings-action" onClick={onOpenLibrary}>Change library</button></div>
+    </section>
+    <section className="settings-group" aria-labelledby="settings-search-title">
+      <div><h3 id="settings-search-title">Search</h3><p>Saved searches are stored on this device and scoped to the active library.</p></div>
+      <div className="settings-value"><strong>{savedSearchCount}</strong><span>saved {savedSearchCount === 1 ? "search" : "searches"}</span></div>
+    </section>
+    <p className="settings-note">Theme and library location are configurable now. Additional preferences will appear here as they are added.</p>
+  </section>;
+}
+
 function App() {
   const [library, setLibrary] = useState<Library>({ open: false, root: null });
   const [notes, setNotes] = useState<NoteRef[]>([]);
@@ -229,6 +249,8 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [loadingLibrary, setLoadingLibrary] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [themePreference, setThemePreference] = useState(() => readThemePreference(window.localStorage));
   const [newNoteDialogOpen, setNewNoteDialogOpen] = useState(false);
   const [newNoteName, setNewNoteName] = useState("Untitled");
   const [newNoteFolder, setNewNoteFolder] = useState("");
@@ -251,6 +273,14 @@ function App() {
   useEffect(() => { queryRef.current = query; }, [query]);
   useEffect(() => { folderFilterRef.current = folderFilter; }, [folderFilter]);
   useEffect(() => { tagFilterRef.current = tagFilter; }, [tagFilter]);
+  useEffect(() => {
+    const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => { document.documentElement.dataset.theme = resolveTheme(themePreference, systemTheme.matches); };
+    applyTheme();
+    if (themePreference !== "system") return;
+    systemTheme.addEventListener("change", applyTheme);
+    return () => systemTheme.removeEventListener("change", applyTheme);
+  }, [themePreference]);
 
   const refreshLibrary = useCallback(async () => {
     setLoadingLibrary(true);
@@ -344,6 +374,7 @@ function App() {
     setNewNoteFolder("");
     setNewNoteError("");
     setMessage("");
+    setSettingsOpen(false);
     setNewNoteDialogOpen(true);
   };
 
@@ -367,7 +398,17 @@ function App() {
 
   const showHome = () => {
     if (!discardIfDirty()) return;
+    setSettingsOpen(false);
     setActive(null); setDraft(""); setHits(null); setQuery(""); setFolderFilter(""); setTagFilter(""); setMessage("");
+  };
+  const openSettings = () => {
+    if (!discardIfDirty()) return;
+    setActive(null); setDraft(""); setSettingsOpen(true); setMessage("");
+  };
+  const changeTheme = (theme: string) => {
+    if (theme !== "system" && theme !== "light" && theme !== "dark") return;
+    window.localStorage.setItem("fieldnotes-theme", theme);
+    setThemePreference(theme);
   };
 
   const openLibrary = async () => {
@@ -381,6 +422,7 @@ function App() {
       setLibrary(status);
       setNotes(await api<NoteRef[]>("/api/notes"));
       setRecentPaths(readRecents(status.root));
+      setSettingsOpen(false);
       setActive(null); setDraft(""); setHits(null); setQuery(""); setFolderFilter(""); setTagFilter(""); setMessage("");
     } catch (error) { setMessage(String(error)); }
     finally { setBusy(false); setLoadingLibrary(false); }
@@ -390,7 +432,7 @@ function App() {
     if (!discardIfDirty()) return;
     try {
       const note = await api<Note>(`/api/notes/${encodeURIComponent(path).replace(/%2F/gi, "/")}`);
-      setActive(note); setDraft(note.content); setMessage("");
+      setActive(note); setDraft(note.content); setMessage(""); setSettingsOpen(false);
       recordRecent(path);
     } catch (error) { setMessage(String(error)); }
   };
@@ -565,9 +607,10 @@ function App() {
   return <main className="app-shell">
     <aside className="rail">
       <div className="brand-mark" aria-label="Fieldnotes">F<span>.</span></div>
-      <button className={`rail-button ${active ? "" : "selected"}`} title="Home" aria-label="Home" onClick={showHome}>▤</button>
-      <button className="rail-button" title="Search notes" aria-label="Search notes" onClick={() => focusSearch()}>⌕</button>
+      <button className={`rail-button ${!active && !settingsOpen ? "selected" : ""}`} title="Home" aria-label="Home" onClick={showHome}>▤</button>
+      <button className="rail-button" title="Search notes" aria-label="Search notes" onClick={() => { setSettingsOpen(false); focusSearch(); }}>⌕</button>
       <div className="rail-spacer" />
+      <button className={`rail-button ${settingsOpen ? "selected" : ""}`} title="Settings" aria-label="Settings" onClick={openSettings}>⚙</button>
       <div className="avatar">C</div>
     </aside>
     <section className="sidebar">
@@ -610,10 +653,10 @@ function App() {
     </section>
     <section className="main-panel">
       <header className="topbar">
-        <div className="breadcrumbs"><span>Library</span>{active?.path.split(/[\\/]/).slice(0, -1).filter(Boolean).map((folder) => <Fragment key={folder}><span>/</span><strong>{folder}</strong></Fragment>)}<span>/</span><strong>{title}</strong>{dirty && <i>Unsaved</i>}</div>
-        <div className="top-actions"><span className="save-status">{message}</span>{active && <button className="view-toggle" onClick={() => setPreview(!preview)}>{preview ? "Preview on" : "Preview off"}</button>}<button className="save-button" disabled={!dirty || busy} onClick={() => void save()}>{busy ? "Working…" : "Save note"}<kbd>⌘S</kbd></button></div>
+        <div className="breadcrumbs">{settingsOpen ? <strong>Settings</strong> : <><span>Library</span>{active?.path.split(/[\\/]/).slice(0, -1).filter(Boolean).map((folder) => <Fragment key={folder}><span>/</span><strong>{folder}</strong></Fragment>)}<span>/</span><strong>{title}</strong>{dirty && <i>Unsaved</i>}</>}</div>
+        <div className="top-actions"><span className="save-status">{message}</span>{!settingsOpen && active && <button className="view-toggle" onClick={() => setPreview(!preview)}>{preview ? "Preview on" : "Preview off"}</button>}{!settingsOpen && <button className="save-button" disabled={!dirty || busy} onClick={() => void save()}>{busy ? "Working…" : "Save note"}<kbd>⌘S</kbd></button>}</div>
       </header>
-      {!library.open ? <section className="welcome">
+      {settingsOpen ? <SettingsView theme={themePreference} onThemeChange={changeTheme} libraryRoot={library.root} savedSearchCount={savedSearches.length} onOpenLibrary={() => void openLibrary()} /> : !library.open ? <section className="welcome">
         <div className="welcome-art"><div className="sun"/><div className="horizon horizon-back"/><div className="horizon horizon-front"/><div className="signal">✳</div></div>
         <div className="welcome-copy"><span className="eyebrow">A QUIETER PLACE FOR YOUR IDEAS</span><h2>Welcome to<br/><em>your workspace.</em></h2><p>Your notes stay in a folder you control. Choose a Markdown library to begin, or create one just for this project.</p><button className="primary-button" onClick={openLibrary}>Open a library <span>↗</span></button><div className="welcome-foot"><span>LOCAL BY DESIGN</span><span>GFM + MERMAID</span></div></div>
       </section> : active ? <section className={`editor-layout ${preview ? "with-preview" : ""}`}>
@@ -621,6 +664,7 @@ function App() {
         {preview && <article className="preview-column"><div className="editor-meta"><span>LIVE PREVIEW</span><span>GFM</span></div><div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code({ className, children, ...props }) { const language = /language-(\w+)/.exec(className ?? "")?.[1]; if (language === "mermaid") return <Mermaid source={String(children).replace(/\n$/, "")} />; return <code className={className} {...props}>{children}</code>; } }}>{withoutYamlFrontmatter(draft)}</ReactMarkdown></div></article>}
       </section> : <HomeView notes={notes} recentNotes={recentNotes} dashboardNotes={dashboardNotes} libraryRoot={library.root} onNewNote={startNewNote} onOpenLibrary={() => void openLibrary()} onOpenNote={(path) => void openNote(path)} onSearch={() => focusSearch()} />}
       {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")}>×</button></div>}
+      <footer className="status-bar"><span>Markdown Notes</span><span>v{__APP_VERSION__}</span></footer>
     </section>
     {newNoteDialogOpen && <div className="dialog-backdrop">
       <form className="new-note-dialog" role="dialog" aria-modal="true" aria-labelledby="new-note-dialog-title" onSubmit={createNewNote} onKeyDown={(event) => {

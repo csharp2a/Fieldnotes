@@ -1,4 +1,4 @@
-name: Build Linux packages
+name: Build Fieldnotes Linux packages
 
 on:
   workflow_dispatch:
@@ -94,6 +94,9 @@ jobs:
       - name: Build MCP server
         run: cargo build --release --locked -p notes-mcp
 
+      - name: Add Fieldnotes MCP command alias
+        run: cp target/release/notes-mcp target/release/fieldnotes-mcp
+
       - name: Stage OCR resources beside MCP server
         run: mkdir -p target/release/resources && cp -a apps/desktop/src-tauri/resources/. target/release/resources/
 
@@ -105,14 +108,42 @@ jobs:
         working-directory: apps/desktop
         run: pnpm tauri build --bundles deb,appimage
 
+      - name: Add Debian upgrade compatibility for Markdown Notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="$(find target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$deb"
+          version="$(dpkg-deb -f "$deb" Version)"
+          package_root="$RUNNER_TEMP/fieldnotes-deb"
+          rebuilt="$RUNNER_TEMP/Fieldnotes.deb"
+          dpkg-deb --raw-extract "$deb" "$package_root"
+          python3 - "$package_root/DEBIAN/control" "$version" <<'PY'
+          import pathlib
+          import sys
+
+          control = pathlib.Path(sys.argv[1])
+          version = sys.argv[2]
+          text = control.read_text().rstrip()
+          text += (
+              f"\nReplaces: markdown-notes (<< {version})"
+              f"\nConflicts: markdown-notes (<< {version})\n"
+          )
+          control.write_text(text)
+          PY
+          dpkg-deb --build --root-owner-group "$package_root" "$rebuilt"
+          mv "$rebuilt" "$deb"
+          bash scripts/check-deb-upgrade.sh "$deb"
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
-          name: markdown-notes-linux-x64
+          name: fieldnotes-linux-x64
           path: |
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
             target/release/notes-mcp
+            target/release/fieldnotes-mcp
             target/release/resources/**
           if-no-files-found: error
           retention-days: 14

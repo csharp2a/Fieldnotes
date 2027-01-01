@@ -664,7 +664,7 @@ function App() {
         {preview && <article className="preview-column"><div className="editor-meta"><span>LIVE PREVIEW</span><span>GFM</span></div><div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code({ className, children, ...props }) { const language = /language-(\w+)/.exec(className ?? "")?.[1]; if (language === "mermaid") return <Mermaid source={String(children).replace(/\n$/, "")} />; return <code className={className} {...props}>{children}</code>; } }}>{withoutYamlFrontmatter(draft)}</ReactMarkdown></div></article>}
       </section> : <HomeView notes={notes} recentNotes={recentNotes} dashboardNotes={dashboardNotes} libraryRoot={library.root} onNewNote={startNewNote} onOpenLibrary={() => void openLibrary()} onOpenNote={(path) => void openNote(path)} onSearch={() => focusSearch()} />}
       {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")}>×</button></div>}
-      <footer className="status-bar"><span>Markdown Notes</span><span>v{__APP_VERSION__}</span></footer>
+      <footer className="status-bar"><span>Fieldnotes</span><span>v{__APP_VERSION__}</span></footer>
     </section>
     {newNoteDialogOpen && <div className="dialog-backdrop">
       <form className="new-note-dialog" role="dialog" aria-modal="true" aria-labelledby="new-note-dialog-title" onSubmit={createNewNote} onKeyDown={(event) => {

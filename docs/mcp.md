@@ -1,14 +1,14 @@
 # MCP server
 
-The `notes-mcp` executable is a local Model Context Protocol (MCP) server using the standard input/output (stdio) transport. It exposes one read-only tool, `search_notes`, and calls the same `notes-core` search implementation as the desktop API. When the packaged OCR resources are beside the executable, searches include OCR-derived text from supported images and PDFs. It does not open an HTTP listener, send source files to a hosted service, or modify the library.
+The `fieldnotes-mcp` executable is a local Model Context Protocol (MCP) server using the standard input/output (stdio) transport. It exposes one read-only tool, `search_notes`, and calls the same `notes-core` search implementation as the desktop API. When the packaged OCR resources are beside the executable, searches include OCR-derived text from supported images and PDFs. It does not open an HTTP listener, send source files to a hosted service, or modify the library. The artifact also includes `notes-mcp` as a compatibility alias for existing client configurations.
 
 ## Build or obtain the executable
 
-Use the GitHub Actions artifacts; this project’s release builds are not built locally. The Linux and Windows workflows are configured to package `notes-mcp` plus a sibling `resources/` directory containing the OCR runtime/model and PDFium. Keep that directory beside the executable when copying or configuring the MCP server. Artifact contents will be confirmed by the next successful workflows. See [build instructions](building.md) for artifact details.
+Use the GitHub Actions artifacts; this project’s release builds are not built locally. The Linux and Windows workflows package `fieldnotes-mcp` (and the legacy `notes-mcp` alias) plus a sibling `resources/` directory containing the OCR runtime/model and PDFium. Keep that directory beside the executable when copying or configuring the MCP server. See [build instructions](building.md) for artifact details.
 
 The MCP server requires an absolute path to an existing Markdown library directory as its first command-line argument. It rejects relative paths and missing/non-directory paths before opening the vault; a typo will not silently create an empty folder. It builds an in-memory, derived FTS/tag index and does not read the desktop app's selected-library setting. The workflow is configured to place `resources/` beside the MCP executable; keep that directory intact to enable OCR. If the resources are unavailable, search falls back to Markdown only. On delayed filesystems, startup and searches may take time because the shared core currently rescans the library for each search. Keep the path as a separate `args` array element: client launchers pass arguments directly, without a shell interpreting spaces or quoting.
 
-After saving the client configuration, restart or reload that client’s MCP connections. Confirm that `markdown-notes` is listed as connected and that its tool list contains `search_notes`. Then test with a narrow query, for example `q: "analyzer"`, before adding folder/tag filters. If the server fails to start, first check that the executable exists and is runnable, that the configured absolute library path names an existing directory accessible to the client process, and that stderr diagnostics are available in the client’s MCP logs.
+After saving the client configuration, restart or reload that client’s MCP connections. Confirm that `fieldnotes` is listed as connected and that its tool list contains `search_notes`. Then test with a narrow query, for example `q: "analyzer"`, before adding folder/tag filters. If the server fails to start, first check that the executable exists and is runnable, that the configured absolute library path names an existing directory accessible to the client process, and that stderr diagnostics are available in the client’s MCP logs.
 
 ## Configure an MCP client
 
@@ -19,8 +19,8 @@ Use the client’s local/stdio server configuration and set the command to the e
 ```json
 {
   "mcpServers": {
-    "markdown-notes": {
-      "command": "/home/your-user/.local/bin/notes-mcp",
+    "fieldnotes": {
+      "command": "/home/your-user/Tools/Fieldnotes/fieldnotes-mcp",
       "args": ["/home/your-user/Notes"]
     }
   }
@@ -32,8 +32,8 @@ Use the client’s local/stdio server configuration and set the command to the e
 ```json
 {
   "mcpServers": {
-    "markdown-notes": {
-      "command": "C:\\Users\\YourName\\AppData\\Local\\MarkdownNotes\\notes-mcp.exe",
+    "fieldnotes": {
+      "command": "C:\\Users\\YourName\\Tools\\Fieldnotes\\fieldnotes-mcp.exe",
       "args": ["C:\\Users\\YourName\\OneDrive\\Notes"]
     }
   }

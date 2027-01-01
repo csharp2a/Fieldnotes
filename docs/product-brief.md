@@ -91,11 +91,12 @@ Build a polished personal knowledge and document system that combines the solid,
 - Linux and Windows GitHub Actions passed for the OCR implementation commit `52cdd97`, including tests and package builds. Later commits on PR #4 only updated documentation. This verifies compilation/tests and artifact production, not correct behavior in installed desktop apps.
 - Still needed before calling the phase complete: install and exercise both packages; verify packaged resource lookup and OCR on representative image/scanned-PDF files; confirm readable-PDF text extraction, search-result opening/snippets, and failure/retry behavior. Surface OCR processing/error state and distinguish OCR matches in results if these are not sufficiently visible in the installed app.
 
-### Phase 3 — Polished home and preferences (partially delivered ahead of sequence)
+### Phase 3 — Polished home and preferences (core slice complete on `main`; future editor/view work remains)
 
 - Delivered in alpha 0.1.0-alpha.9: a landing page with recent notes and launch actions for search, note creation, and switching libraries.
 - Delivered in alpha 0.1.0-alpha.12: title-and-folder-aware note creation with a typed library-relative destination and safe unsaved-draft polling.
-- The alpha.13 branch adds a Settings section for the current theme, active library, and saved-search storage, plus a persistent lower-right app-version status bar. System/light/dark appearance is saved per device; additional preferences remain future work.
+- Alpha 0.1.0-alpha.13 adds Settings for the current theme, active library, and saved-search storage, plus a persistent lower-right app-version status bar. System/light/dark appearance is saved per device; additional preferences remain future work.
+- Alpha 0.1.0-alpha.14 carries the Fieldnotes product/repository rename. The GitHub repository is now `csharp2a/Fieldnotes`; the desktop Tauri identifier remains `com.csharp2a.markdownnotes` so existing per-user settings and indexes are preserved.
 - Later editor/view features: additional color themes/palettes beyond the basic system/light/dark modes; an option to show the rendered preview full-screen; and a draggable split-pane divider to resize the Markdown source and rendered preview areas.
 - Keep first-run usable with defaults; settings should clarify behavior, not become a setup tax.
 
@@ -113,7 +114,7 @@ Build a polished personal knowledge and document system that combines the solid,
 
 ### Current sequence correction
 
-The work did jump ahead: the landing page (Phase 3) shipped before Phase 1 search polish, and OCR (Phase 2) was implemented before the Phase 0 reliability checks and remaining Phase 1 work were complete. Phase 0 runtime/data-safety validation and Phase 1 search acceptance are now complete on `main`; PR #6 is merged and its PR-head Linux and Windows workflows passed. Next, complete Phase 2 installed-package OCR validation, then return to the remaining Phase 3 settings work. The already delivered landing page and API/MCP remain in place; this is a roadmap correction, not a rollback.
+The work did jump ahead: the landing page (Phase 3) shipped before Phase 1 search polish, and OCR (Phase 2) was implemented before the Phase 0 reliability checks and remaining Phase 1 work were complete. Phase 0 runtime/data-safety validation and Phase 1 search acceptance are complete on `main`; PR #6 is merged and its PR-head Linux and Windows workflows passed. The core Phase 3 landing/settings slice is also merged on `main` (PRs #8 and #9). Next, complete Phase 2 installed-package OCR validation; additional Phase 3 editor/view items remain future work. The already delivered landing page and API/MCP remain in place; this is a roadmap correction, not a rollback.
 
 ## Beta exit criteria
 

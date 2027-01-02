@@ -5,7 +5,8 @@ import { isSearchNoResults, isSearchApiError } from "./search-state.mjs";
 import { runStartupRefreshOnce } from "./startup-refresh.mjs";
 import { loadSavedSearches, makeSavedSearch, removeSavedSearch, savedSearchesStorageKey, upsertSavedSearch, type SavedSearch } from "./saved-searches.mjs";
 import { buildNewNotePath, shouldRefreshActiveNote } from "./new-note.mjs";
-import { readThemePreference, resolveTheme, type ThemePreference } from "./theme-preference.mjs";
+import { readPalettePreference, readThemePreference, resolveTheme, type PalettePreference, type ThemePreference } from "./theme-preference.mjs";
+import { clampEditorSplit, readEditorSplit } from "./editor-preferences.mjs";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { join } from "@tauri-apps/api/path";
@@ -215,12 +216,15 @@ function HomeView({ notes, recentNotes, dashboardNotes, libraryRoot, onNewNote, 
   </section>;
 }
 
-function SettingsView({ theme, onThemeChange, libraryRoot, savedSearchCount, onOpenLibrary, ocrEnabled, ocrAvailable, ocrBusy, onOcrChange }: { theme: ThemePreference; onThemeChange: (theme: ThemePreference) => void; libraryRoot: string | null; savedSearchCount: number; onOpenLibrary: () => void; ocrEnabled: boolean; ocrAvailable: boolean; ocrBusy: boolean; onOcrChange: (enabled: boolean) => void }) {
+function SettingsView({ theme, onThemeChange, palette, onPaletteChange, libraryRoot, savedSearchCount, onOpenLibrary, ocrEnabled, ocrAvailable, ocrBusy, onOcrChange }: { theme: ThemePreference; onThemeChange: (theme: ThemePreference) => void; palette: PalettePreference; onPaletteChange: (palette: PalettePreference) => void; libraryRoot: string | null; savedSearchCount: number; onOpenLibrary: () => void; ocrEnabled: boolean; ocrAvailable: boolean; ocrBusy: boolean; onOcrChange: (enabled: boolean) => void }) {
   return <section className="settings-view">
     <header className="settings-heading"><span className="eyebrow">PREFERENCES</span><h2>Settings</h2><p>Review what the app currently uses and adjust the available preferences.</p></header>
     <section className="settings-group" aria-labelledby="settings-appearance-title">
       <div><h3 id="settings-appearance-title">Appearance</h3><p>Choose how Fieldnotes looks on this device.</p></div>
-      <label className="settings-control"><span>Theme</span><select aria-label="Appearance theme" value={theme} onChange={(event) => onThemeChange(event.target.value as ThemePreference)}><option value="system">Use system setting</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <div className="settings-appearance-controls">
+        <label className="settings-control"><span>Theme</span><select aria-label="Appearance theme" value={theme} onChange={(event) => onThemeChange(event.target.value as ThemePreference)}><option value="system">Use system setting</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label className="settings-control"><span>Color palette</span><select aria-label="Color palette" value={palette} onChange={(event) => onPaletteChange(event.target.value as PalettePreference)}><option value="fieldnotes">Fieldnotes</option><option value="forest">Forest</option><option value="signal">Signal</option><option value="violet">Violet</option></select></label>
+      </div>
     </section>
     <section className="settings-group" aria-labelledby="settings-library-title">
       <div><h3 id="settings-library-title">Library</h3><p>Notes are ordinary Markdown files in the selected folder.</p></div>
@@ -257,6 +261,9 @@ function App() {
   const [loadingLibrary, setLoadingLibrary] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themePreference, setThemePreference] = useState(() => readThemePreference(window.localStorage));
+  const [palettePreference, setPalettePreference] = useState(() => readPalettePreference(window.localStorage));
+  const [editorSplit, setEditorSplit] = useState(() => readEditorSplit(window.localStorage));
+  const [previewFullscreen, setPreviewFullscreen] = useState(false);
   const [ocrEnabled, setOcrEnabled] = useState(() => window.localStorage.getItem("fieldnotes-ocr-enabled") === "true");
   const [ocrAvailable, setOcrAvailable] = useState(true);
   const [ocrBusy, setOcrBusy] = useState(false);
@@ -274,6 +281,7 @@ function App() {
   const folderFilterRef = useRef(folderFilter);
   const tagFilterRef = useRef(tagFilter);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const editorLayoutRef = useRef<HTMLElement>(null);
   const searchResultRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const startupRefreshRef = useRef<Promise<void> | null>(null);
 
@@ -282,6 +290,9 @@ function App() {
   useEffect(() => { queryRef.current = query; }, [query]);
   useEffect(() => { folderFilterRef.current = folderFilter; }, [folderFilter]);
   useEffect(() => { tagFilterRef.current = tagFilter; }, [tagFilter]);
+  useEffect(() => {
+    document.documentElement.dataset.palette = palettePreference;
+  }, [palettePreference]);
   useEffect(() => {
     const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
     const applyTheme = () => { document.documentElement.dataset.theme = resolveTheme(themePreference, systemTheme.matches); };
@@ -426,6 +437,15 @@ function App() {
     if (theme !== "system" && theme !== "light" && theme !== "dark") return;
     window.localStorage.setItem("fieldnotes-theme", theme);
     setThemePreference(theme);
+  };
+  const changePalette = (palette: PalettePreference) => {
+    window.localStorage.setItem("fieldnotes-palette", palette);
+    setPalettePreference(palette);
+  };
+  const updateEditorSplit = (value: number) => {
+    const next = clampEditorSplit(value);
+    setEditorSplit(next);
+    window.localStorage.setItem("fieldnotes-editor-split", String(next));
   };
   const changeOcrEnabled = async (enabled: boolean) => {
     setOcrBusy(true);
@@ -612,6 +632,7 @@ function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && previewFullscreen) { setPreviewFullscreen(false); return; }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); void save(); }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); focusSearch(); }
     };
@@ -637,7 +658,7 @@ function App() {
   const recentNotes = recentPaths.map((path) => notes.find((note) => note.path === path)).filter((note): note is NoteRef => !!note);
   const dashboardNotes = recentNotes.length ? recentNotes : notes.slice(0, 4);
 
-  return <main className="app-shell">
+  return <main className={`app-shell ${previewFullscreen ? "preview-fullscreen" : ""}`}>
     <aside className="rail">
       <div className="brand-mark" aria-label="Fieldnotes">F<span>.</span></div>
       <button className={`rail-button ${!active && !settingsOpen ? "selected" : ""}`} title="Home" aria-label="Home" onClick={showHome}>▤</button>
@@ -687,14 +708,27 @@ function App() {
     <section className="main-panel">
       <header className="topbar">
         <div className="breadcrumbs">{settingsOpen ? <strong>Settings</strong> : <><span>Library</span>{active?.path.split(/[\\/]/).slice(0, -1).filter(Boolean).map((folder) => <Fragment key={folder}><span>/</span><strong>{folder}</strong></Fragment>)}<span>/</span><strong>{title}</strong>{dirty && <i>Unsaved</i>}</>}</div>
-        <div className="top-actions"><span className="save-status">{message}</span>{!settingsOpen && active && <button className="view-toggle" onClick={() => setPreview(!preview)}>{preview ? "Preview on" : "Preview off"}</button>}{!settingsOpen && <button className="save-button" disabled={!dirty || busy} onClick={() => void save()}>{busy ? "Working…" : "Save note"}<kbd>⌘S</kbd></button>}</div>
+        <div className="top-actions"><span className="save-status">{message}</span>{!settingsOpen && active && preview && <button className="view-toggle" onClick={() => setPreviewFullscreen(true)}>Full-screen preview</button>}{!settingsOpen && active && <button className="view-toggle" onClick={() => setPreview(!preview)}>{preview ? "Preview on" : "Preview off"}</button>}{!settingsOpen && <button className="save-button" disabled={!dirty || busy} onClick={() => void save()}>{busy ? "Working…" : "Save note"}<kbd>⌘S</kbd></button>}</div>
       </header>
-      {settingsOpen ? <SettingsView theme={themePreference} onThemeChange={changeTheme} libraryRoot={library.root} savedSearchCount={savedSearches.length} onOpenLibrary={() => void openLibrary()} ocrEnabled={ocrEnabled} ocrAvailable={ocrAvailable} ocrBusy={ocrBusy} onOcrChange={(enabled) => void changeOcrEnabled(enabled)} /> : !library.open ? <section className="welcome">
+      {settingsOpen ? <SettingsView theme={themePreference} onThemeChange={changeTheme} palette={palettePreference} onPaletteChange={changePalette} libraryRoot={library.root} savedSearchCount={savedSearches.length} onOpenLibrary={() => void openLibrary()} ocrEnabled={ocrEnabled} ocrAvailable={ocrAvailable} ocrBusy={ocrBusy} onOcrChange={(enabled) => void changeOcrEnabled(enabled)} /> : !library.open ? <section className="welcome">
         <div className="welcome-art"><div className="sun"/><div className="horizon horizon-back"/><div className="horizon horizon-front"/><div className="signal">✳</div></div>
         <div className="welcome-copy"><span className="eyebrow">A QUIETER PLACE FOR YOUR IDEAS</span><h2>Welcome to<br/><em>your workspace.</em></h2><p>Your notes stay in a folder you control. Choose a Markdown library to begin, or create one just for this project.</p><button className="primary-button" onClick={openLibrary}>Open a library <span>↗</span></button><div className="welcome-foot"><span>LOCAL BY DESIGN</span><span>GFM + MERMAID</span></div></div>
-      </section> : active ? <section className={`editor-layout ${preview ? "with-preview" : ""}`}>
+      </section> : active ? <section ref={editorLayoutRef} className={`editor-layout ${preview ? "with-preview" : ""} ${previewFullscreen ? "only-preview" : ""}`} style={preview && !previewFullscreen ? { gridTemplateColumns: `${editorSplit}% 8px minmax(0, ${100 - editorSplit}%)` } : undefined}>
         <div className="editor-column"><div className="editor-meta"><span>MARKDOWN EDITOR</span><span>{draft.length.toLocaleString()} characters</span></div><textarea aria-label="Markdown editor" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} /></div>
-        {preview && <article className="preview-column"><div className="editor-meta"><span>LIVE PREVIEW</span><span>GFM</span></div><div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code({ className, children, ...props }) { const language = /language-(\w+)/.exec(className ?? "")?.[1]; if (language === "mermaid") return <Mermaid source={String(children).replace(/\n$/, "")} />; return <code className={className} {...props}>{children}</code>; } }}>{withoutYamlFrontmatter(draft)}</ReactMarkdown></div></article>}
+        {preview && !previewFullscreen && <div className="editor-divider" role="separator" aria-label="Resize Markdown editor and preview" aria-orientation="vertical" aria-valuemin={25} aria-valuemax={75} aria-valuenow={editorSplit} tabIndex={0}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); updateEditorSplit(editorSplit + (event.key === "ArrowRight" ? 5 : -5)); }
+            else if (event.key === "Home") { event.preventDefault(); updateEditorSplit(25); }
+            else if (event.key === "End") { event.preventDefault(); updateEditorSplit(75); }
+          }}
+          onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); }}
+          onPointerMove={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId) || !editorLayoutRef.current) return;
+            const bounds = editorLayoutRef.current.getBoundingClientRect();
+            updateEditorSplit(((event.clientX - bounds.left) / bounds.width) * 100);
+          }}
+          onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} />}
+        {preview && <article className="preview-column"><div className="editor-meta"><span>LIVE PREVIEW</span><span>{previewFullscreen ? <button className="view-toggle" onClick={() => setPreviewFullscreen(false)}>Exit full-screen preview <kbd>Esc</kbd></button> : "GFM"}</span></div><div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code({ className, children, ...props }) { const language = /language-(\w+)/.exec(className ?? "")?.[1]; if (language === "mermaid") return <Mermaid source={String(children).replace(/\n$/, "")} />; return <code className={className} {...props}>{children}</code>; } }}>{withoutYamlFrontmatter(draft)}</ReactMarkdown></div></article>}
       </section> : <HomeView notes={notes} recentNotes={recentNotes} dashboardNotes={dashboardNotes} libraryRoot={library.root} onNewNote={startNewNote} onOpenLibrary={() => void openLibrary()} onOpenNote={(path) => void openNote(path)} onSearch={() => focusSearch()} />}
       {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")}>×</button></div>}
       <footer className="status-bar"><span>Fieldnotes</span><span>v{__APP_VERSION__}</span></footer>

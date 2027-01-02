@@ -1,6 +1,6 @@
 # Architecture baseline
 
-The baseline is exercised in the Linux desktop slice, with GitHub Actions workflows for Windows MSI and Linux Debian/AppImage. The selected-library and folder-tree paths are implemented. Shared-core OCR-backed attachment indexing and the workflows that stage its resources are in place; the current implementation still needs successful cross-platform workflow/package verification. The home-server/phone service and clipping remain unimplemented.
+The baseline is exercised in the Linux desktop slice, with GitHub Actions workflows for Windows MSI and Linux Debian/AppImage. The selected-library and folder-tree paths are implemented. Shared-core OCR-backed attachment indexing has passed automated tests and Craig accepted the installed alpha.16 Linux and Windows builds; the Windows runtime sign-off is limited to the checks performed. The home-server/phone service and clipping remain unimplemented.
 
 ## Proposed stack
 

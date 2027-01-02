@@ -1,6 +1,6 @@
 [package]
 name = "notes-desktop"
-version = "0.1.0-alpha.16"
+version = "0.1.0-alpha.17"
 license = "MIT"
 description = "Fieldnotes local-first Markdown notes application"
 authors = ["Craig"]

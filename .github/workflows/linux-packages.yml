@@ -39,6 +39,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
 
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: pnpm install --frozen-lockfile
+
       - name: Run desktop sync tests
         run: node --test apps/desktop/tests/*.test.mjs
 
@@ -99,10 +103,6 @@ jobs:
 
       - name: Stage OCR resources beside MCP server
         run: mkdir -p target/release/resources && cp -a apps/desktop/src-tauri/resources/. target/release/resources/
-
-      - name: Install frontend dependencies
-        working-directory: apps/desktop
-        run: pnpm install --frozen-lockfile
 
       - name: Build Debian and AppImage packages
         working-directory: apps/desktop

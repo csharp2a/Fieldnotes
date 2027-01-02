@@ -32,6 +32,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
 
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: pnpm install --frozen-lockfile
+
       - name: Run desktop sync tests
         run: node --test apps/desktop/tests/*.test.mjs
 
@@ -91,10 +95,6 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path 'target/release/resources' | Out-Null
           Copy-Item 'apps/desktop/src-tauri/resources/*' 'target/release/resources' -Recurse -Force
-
-      - name: Install frontend dependencies
-        working-directory: apps/desktop
-        run: pnpm install --frozen-lockfile
 
       - name: Build MSI
         working-directory: apps/desktop

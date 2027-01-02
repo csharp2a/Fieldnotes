@@ -6,9 +6,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Fixed
 - Render Mermaid diagrams with static SVG colors for WebView compatibility and follow the selected light/dark appearance.
+- Apply all four color palettes to the app's main surfaces and preserve readable light/dark text in appearance controls.
 
 ### Changed
-- Bump the app and crate versions to `0.1.0-alpha.19` (Windows MSI numeric version `0.1.0.19`).
+- Bump the app and crate versions to `0.1.0-alpha.20` (Windows MSI numeric version `0.1.0.20`).
 
 ## [0.1.0-alpha.18] - 2027-01-02
 

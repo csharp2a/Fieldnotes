@@ -6,6 +6,7 @@ import { runStartupRefreshOnce } from "./startup-refresh.mjs";
 import { loadSavedSearches, makeSavedSearch, removeSavedSearch, savedSearchesStorageKey, upsertSavedSearch, type SavedSearch } from "./saved-searches.mjs";
 import { buildNewNotePath, shouldRefreshActiveNote } from "./new-note.mjs";
 import { readPalettePreference, readThemePreference, resolveTheme, type PalettePreference, type ThemePreference } from "./theme-preference.mjs";
+import { applyAppearancePalette } from "./appearance-palette.mjs";
 import { mermaidConfig } from "./mermaid-config.mjs";
 import { clampEditorSplit, readEditorSplit } from "./editor-preferences.mjs";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -293,8 +294,10 @@ function App() {
   useEffect(() => { folderFilterRef.current = folderFilter; }, [folderFilter]);
   useEffect(() => { tagFilterRef.current = tagFilter; }, [tagFilter]);
   useEffect(() => {
-    document.documentElement.dataset.palette = palettePreference;
-  }, [palettePreference]);
+    const root = document.documentElement;
+    root.dataset.palette = palettePreference;
+    applyAppearancePalette(root, palettePreference, resolvedTheme);
+  }, [palettePreference, resolvedTheme]);
   useEffect(() => {
     const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
     const applyTheme = () => {

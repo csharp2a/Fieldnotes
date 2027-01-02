@@ -4,8 +4,15 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
-### Planned
-- Future editor/view items: additional color themes, full-screen rendered preview, and a draggable source/preview divider.
+## [0.1.0-alpha.17] - 2027-01-01
+
+### Added
+- Add Fieldnotes, Forest, Signal, and Violet accent palettes alongside the existing system/light/dark appearance modes.
+- Add a full-screen rendered Markdown preview with an Escape-key exit.
+- Add a draggable and keyboard-adjustable source/preview divider, saved per device and constrained so both panes remain usable.
+
+### Changed
+- Bump the app and crate versions to `0.1.0-alpha.17` (Windows MSI numeric version `0.1.0.17`).
 
 ## [0.1.0-alpha.16] - 2027-01-01
 
@@ -150,7 +157,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or broader MCP note operations yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.16...HEAD
+[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.17...HEAD
+[0.1.0-alpha.17]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.16...v0.1.0-alpha.17
 [0.1.0-alpha.16]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.15...v0.1.0-alpha.16
 [0.1.0-alpha.15]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.14...v0.1.0-alpha.15
 [0.1.0-alpha.14]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.11...v0.1.0-alpha.14

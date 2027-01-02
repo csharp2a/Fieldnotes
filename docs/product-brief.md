@@ -85,22 +85,20 @@ Build a polished personal knowledge and document system that combines the solid,
 - Browser frontend harness verification covered the full navigation boundaries (ArrowDown, Home, ArrowUp back to input, End, Escape), Enter activation, saved query/folder/tag restoration after reload, malformed-query error remaining distinct from refresh errors, and empty-library versus no-results presentation. These checks exercise the frontend against a local API test backend; they are not represented as native Tauri GUI checks.
 - Search behavior checks covered phrases, AND/OR/NOT, prefix, Unicode, nested folders, root scoping, punctuation, and ranking. `C++` is accepted without an FTS syntax error, but can match broadly because SQLite tokenizes punctuation as a word separator.
 
-### Phase 2 — OCR and document search (packaging fix merged; opt-in/startup fix in alpha.16 review)
+### Phase 2 — OCR and document search (signed off)
 
 - OCR for supported images and PDFs is implemented on `main` (merged via PR #4). The implementation extracts embedded PDF text first and OCRs image-only pages; it keeps originals unchanged and caches derived text separately.
-- The alpha.16 change opens the library before initial indexing completes, and attachment extraction is opt-in from Settings (off by default). Unchanged attachments use cached extraction data when the option is enabled. Reindexing is serialized across library switches so a delayed scan from the prior library cannot replace the active index. Automated local tests verify these behaviors; installed alpha.16 validation remains outstanding.
-- Linux and Windows GitHub Actions passed for the OCR implementation commit `52cdd97`, including tests and package builds. Later commits on PR #4 only updated documentation. This verifies compilation/tests and artifact production, not correct behavior in installed desktop apps.
-- Installed Linux `0.1.0-alpha.14` validation exposed a packaging-path defect: the app looked for OCR/PDFium directly under the Tauri resource directory, while the DEB installs them in its `resources/` child. The fix branch corrects that lookup and retains a single PDFium instance; a focused resource-path regression test and a two-PDF reuse test both failed before their fixes and pass now.
-- A local debug app using the packaged OCR/PDFium files indexed a synthetic image and scanned PDF, extracted a text-layer PDF, and returned matching attachment paths/snippets through the local API. A corrupt PDF did not prevent the library from opening; after replacing it with a valid scan and reopening, its OCR match appeared. The source attachment files remained unchanged. This validates the source-level runtime path and extraction behavior, not an installed package.
-- Still needed before calling the phase complete: install the alpha.16 Linux and Windows packages; verify packaged resource lookup and representative image/scanned-PDF/text-layer/error-retry cases in installed apps; exercise opening an attachment hit with the OS viewer. Confirm OCR status/result distinction in the installed UI if not sufficiently visible.
+- The alpha.16 change opens the library before initial indexing completes, and attachment extraction is opt-in from Settings (off by default). Unchanged attachments use cached extraction data when the option is enabled. Reindexing is serialized across library switches so a delayed scan from the prior library cannot replace the active index. Automated local tests verify these behaviors.
+- Linux and Windows GitHub Actions passed for the OCR implementation and later resource-path/startup fixes. Installed alpha.16 Linux and Windows packages were reported good by Craig; he accepted Windows OCR validation sign-off with the understanding that any runtime defect can be fixed later. This is user acceptance, not a claim of exhaustive OCR corpus coverage.
+- Installed Linux `0.1.0-alpha.14` validation exposed a packaging-path defect: the app looked for OCR/PDFium directly under the Tauri resource directory, while the DEB installs them in its `resources/` child. The fix corrected that lookup and retains a single PDFium instance; focused resource-path and two-PDF reuse regression tests pass.
+- A local debug app using packaged OCR/PDFium files indexed a synthetic image, scanned PDF, and text-layer PDF; a corrupt PDF did not prevent library opening and a repaired file became searchable after reopening. Source attachments remained unchanged. These checks validate extraction behavior, while installed-package acceptance is recorded above.
 
-### Phase 3 — Polished home and preferences (core slice complete on `main`; future editor/view work remains)
+### Phase 3 — Polished home and preferences (complete in alpha.17)
 
 - Delivered in alpha 0.1.0-alpha.9: a landing page with recent notes and launch actions for search, note creation, and switching libraries.
 - Delivered in alpha 0.1.0-alpha.12: title-and-folder-aware note creation with a typed library-relative destination and safe unsaved-draft polling.
-- Alpha 0.1.0-alpha.13 adds Settings for the current theme, active library, and saved-search storage, plus a persistent lower-right app-version status bar. System/light/dark appearance is saved per device; additional preferences remain future work.
-- Alpha 0.1.0-alpha.14 carries the Fieldnotes product/repository rename. The GitHub repository is now `csharp2a/Fieldnotes`; the desktop Tauri identifier remains `com.csharp2a.markdownnotes` so existing per-user settings and indexes are preserved.
-- Later editor/view features: additional color themes/palettes beyond the basic system/light/dark modes; an option to show the rendered preview full-screen; and a draggable split-pane divider to resize the Markdown source and rendered preview areas.
+- Alpha 0.1.0-alpha.13 adds Settings for theme, active library, saved-search storage, attachment extraction, plus the persistent lower-right app-version status bar. System/light/dark appearance is saved per device.
+- Alpha 0.1.0-alpha.17 adds four accent palettes, a full-screen rendered preview, and a draggable source/preview divider with keyboard controls and per-device split persistence.
 - Keep first-run usable with defaults; settings should clarify behavior, not become a setup tax.
 
 ### Phase 4 — LAN web access for phones (not started)
@@ -117,7 +115,7 @@ Build a polished personal knowledge and document system that combines the solid,
 
 ### Current sequence correction
 
-The work did jump ahead: the landing page (Phase 3) shipped before Phase 1 search polish, and OCR (Phase 2) was implemented before the Phase 0 reliability checks and remaining Phase 1 work were complete. Phase 0 runtime/data-safety validation and Phase 1 search acceptance are complete on `main`; PR #6 is merged and its PR-head Linux and Windows workflows passed. The core Phase 3 landing/settings slice is also merged on `main` (PRs #8 and #9). Next, complete Phase 2 installed-package OCR validation; additional Phase 3 editor/view items remain future work. The already delivered landing page and API/MCP remain in place; this is a roadmap correction, not a rollback.
+The work did jump ahead: the landing page shipped before Phase 1 search polish, and OCR was implemented before all Phase 0 reliability checks and Phase 1 work were complete. Phase 0 runtime/data-safety validation, Phase 1 search acceptance, and Phase 2 OCR acceptance are complete on `main`; Phase 1 is merged via PR #6 and Phase 2 was accepted by Craig after the alpha.16 Linux and Windows builds were reported good. Phase 3 editor/view polish is implemented in alpha.17 and is pending its PR and hosted builds. After Phase 3 merges, Phase 4 LAN phone access is next. This is a roadmap correction, not a rollback.
 
 ## Beta exit criteria
 

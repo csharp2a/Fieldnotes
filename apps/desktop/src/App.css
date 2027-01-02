@@ -42,3 +42,22 @@
 :root[data-theme="light"] .status-bar{background:#e8ede9}:root[data-theme="light"] .settings-group{border-color:var(--line)}:root[data-theme="light"] .settings-control select{background:#f7f8f6;border-color:#cbd5cf;color:#27332f}:root[data-theme="light"] .settings-action{background:#dce9e1;border-color:#bfd0c5;color:#286b5b}
 :root[data-theme="light"] .new-note-dialog{background:#f7f8f6;border-color:#ccd6cf;color:#27332f}:root[data-theme="light"] .new-note-dialog h2,:root[data-theme="light"] .new-note-dialog label{color:#27332f}:root[data-theme="light"] .new-note-dialog input{background:#fff;border-color:#cbd5cf;color:#27332f}:root[data-theme="light"] .dialog-backdrop{background:#25312d77}:root[data-theme="light"] .toast{background:#e4eee8;border-color:#b9cec2;color:#31584a}
 :root[data-theme="light"] .search-snippet,:root[data-theme="light"] .search-help,:root[data-theme="light"] .search-help p{color:#596760}:root[data-theme="light"] .search-snippet mark{background:#f2dfb8;color:#593e1a}
+:root[data-palette="forest"]{--teal:#8ecf9c;--amber:#d9aa69}
+:root[data-palette="signal"]{--teal:#67c6dd;--amber:#ff9b68}
+:root[data-palette="violet"]{--teal:#bba8f0;--amber:#e6a85f}
+.settings-appearance-controls{display:grid;gap:8px}
+.settings-appearance-controls .settings-control{justify-content:space-between}
+.editor-divider{position:relative;z-index:1;cursor:col-resize;touch-action:none;background:var(--line);border:0;outline:0}
+.editor-divider:before{content:"";position:absolute;inset:0 -5px}
+.editor-divider:hover,.editor-divider:focus-visible{background:var(--teal)}
+.editor-divider:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.preview-column{border-left:0}
+.preview-fullscreen{grid-template-columns:minmax(0,1fr)}
+.preview-fullscreen>.rail,.preview-fullscreen>.sidebar,.preview-fullscreen .topbar,.preview-fullscreen .status-bar{display:none}
+.preview-fullscreen>.main-panel{grid-column:1;min-height:0}
+.preview-fullscreen .editor-layout{grid-template-columns:minmax(0,1fr)!important}
+.preview-fullscreen .editor-column,.preview-fullscreen .editor-divider{display:none}
+.preview-fullscreen .preview-column{display:flex;overflow-y:auto}
+.preview-fullscreen .markdown-body{width:min(100%,1000px);max-width:1000px;margin:0 auto;padding:clamp(28px,6vw,80px)}
+.preview-fullscreen .editor-meta{padding:0 clamp(22px,4vw,58px)}
+@media(max-width:800px){.settings-group{grid-template-columns:1fr;gap:12px}.settings-control,.settings-value{justify-content:space-between}.settings-control select{min-width:0}.preview-fullscreen .preview-column{display:flex}}

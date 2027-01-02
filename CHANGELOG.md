@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.1.0-alpha.20] - 2027-01-02
+
 ### Fixed
 - Render Mermaid diagrams with static SVG colors for WebView compatibility and follow the selected light/dark appearance.
 - Apply all four color palettes to the app's main surfaces and preserve readable light/dark text in appearance controls.
@@ -172,8 +174,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or broader MCP note operations yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.19...HEAD
-[0.1.0-alpha.19]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.18...v0.1.0-alpha.19
+[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.20...HEAD
+[0.1.0-alpha.20]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.16...v0.1.0-alpha.20
 [0.1.0-alpha.18]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.17...v0.1.0-alpha.18
 [0.1.0-alpha.17]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.16...v0.1.0-alpha.17
 [0.1.0-alpha.16]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.15...v0.1.0-alpha.16

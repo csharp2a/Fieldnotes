@@ -144,6 +144,32 @@ fn search_indexes_ocr_text_for_images_without_modifying_the_image() {
     assert_eq!(fs::read(image).unwrap(), original);
 }
 
+#[test]
+fn disabling_attachment_extraction_clears_cached_ocr_text() {
+    let temp = tempfile::tempdir().unwrap();
+    let vault_path = temp.path().join("vault");
+    fs::create_dir_all(&vault_path).unwrap();
+    fs::write(vault_path.join("Scanned label.png"), b"fixture").unwrap();
+    let index_path = temp.path().join("index.sqlite3");
+    let vault = Vault::open_with_extractor(
+        &vault_path,
+        &index_path,
+        std::sync::Arc::new(StubAttachmentExtractor),
+    )
+    .unwrap();
+    assert_eq!(vault.search("recognized").unwrap().len(), 1);
+
+    vault.set_attachment_extractor(None).unwrap();
+    vault.clear_attachment_ocr_cache().unwrap();
+
+    let db = rusqlite::Connection::open(index_path).unwrap();
+    let cached_rows: i64 = db
+        .query_row("SELECT COUNT(*) FROM attachment_ocr", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(cached_rows, 0);
+    assert!(vault.search("recognized").unwrap().is_empty());
+}
+
 fn write_text_pdf(path: &std::path::Path, text: &str) {
     let stream = format!("BT /F1 28 Tf 60 700 Td ({text}) Tj ET");
     let objects = [

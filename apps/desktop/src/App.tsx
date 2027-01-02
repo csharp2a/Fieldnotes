@@ -16,6 +16,7 @@ type NoteRef = { path: string };
 type Note = { path: string; content: string; isNew?: boolean };
 type SearchHit = { path: string; title: string; snippet: string };
 type Library = { open: boolean; root: string | null };
+type OcrSetting = { enabled: boolean; available: boolean };
 type FolderNode = { path: string; name: string; folders: FolderNode[]; notes: NoteRef[] };
 
 function buildFolderTree(notes: NoteRef[]): FolderNode {
@@ -214,7 +215,7 @@ function HomeView({ notes, recentNotes, dashboardNotes, libraryRoot, onNewNote, 
   </section>;
 }
 
-function SettingsView({ theme, onThemeChange, libraryRoot, savedSearchCount, onOpenLibrary }: { theme: ThemePreference; onThemeChange: (theme: ThemePreference) => void; libraryRoot: string | null; savedSearchCount: number; onOpenLibrary: () => void }) {
+function SettingsView({ theme, onThemeChange, libraryRoot, savedSearchCount, onOpenLibrary, ocrEnabled, ocrAvailable, ocrBusy, onOcrChange }: { theme: ThemePreference; onThemeChange: (theme: ThemePreference) => void; libraryRoot: string | null; savedSearchCount: number; onOpenLibrary: () => void; ocrEnabled: boolean; ocrAvailable: boolean; ocrBusy: boolean; onOcrChange: (enabled: boolean) => void }) {
   return <section className="settings-view">
     <header className="settings-heading"><span className="eyebrow">PREFERENCES</span><h2>Settings</h2><p>Review what the app currently uses and adjust the available preferences.</p></header>
     <section className="settings-group" aria-labelledby="settings-appearance-title">
@@ -229,7 +230,12 @@ function SettingsView({ theme, onThemeChange, libraryRoot, savedSearchCount, onO
       <div><h3 id="settings-search-title">Search</h3><p>Saved searches are stored on this device and scoped to the active library.</p></div>
       <div className="settings-value"><strong>{savedSearchCount}</strong><span>saved {savedSearchCount === 1 ? "search" : "searches"}</span></div>
     </section>
-    <p className="settings-note">Theme and library location are configurable now. Additional preferences will appear here as they are added.</p>
+    <section className="settings-group" aria-labelledby="settings-ocr-title">
+      <div><h3 id="settings-ocr-title">Attachment text extraction</h3><p>Extract searchable text from PDFs and images. Scanned pages use OCR and can take significant time; extracted text is cached locally.</p></div>
+      <label className="settings-control"><span>Enable OCR and attachment indexing</span><input aria-label="Enable OCR and attachment indexing" type="checkbox" checked={ocrEnabled} disabled={!ocrAvailable || ocrBusy} onChange={(event) => onOcrChange(event.target.checked)} /></label>
+      {!ocrAvailable && <p className="settings-note">OCR resources are unavailable in this installation. Markdown search remains available.</p>}
+    </section>
+    <p className="settings-note">Theme, library location, and attachment text extraction are configurable now. Additional preferences will appear here as they are added.</p>
   </section>;
 }
 
@@ -251,6 +257,9 @@ function App() {
   const [loadingLibrary, setLoadingLibrary] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themePreference, setThemePreference] = useState(() => readThemePreference(window.localStorage));
+  const [ocrEnabled, setOcrEnabled] = useState(() => window.localStorage.getItem("fieldnotes-ocr-enabled") === "true");
+  const [ocrAvailable, setOcrAvailable] = useState(true);
+  const [ocrBusy, setOcrBusy] = useState(false);
   const [newNoteDialogOpen, setNewNoteDialogOpen] = useState(false);
   const [newNoteName, setNewNoteName] = useState("Untitled");
   const [newNoteFolder, setNewNoteFolder] = useState("");
@@ -285,6 +294,14 @@ function App() {
   const refreshLibrary = useCallback(async () => {
     setLoadingLibrary(true);
     try {
+      const ocrSetting = await api<OcrSetting>("/api/settings/ocr", {
+        method: "POST", body: JSON.stringify({ enabled: ocrEnabled }),
+      });
+      setOcrAvailable(ocrSetting.available);
+      if (ocrSetting.enabled !== ocrEnabled) {
+        window.localStorage.setItem("fieldnotes-ocr-enabled", String(ocrSetting.enabled));
+        setOcrEnabled(ocrSetting.enabled);
+      }
       const status = await api<Library>("/api/library");
       setLibrary(status);
       if (status.open) {
@@ -302,7 +319,7 @@ function App() {
       }
     } catch (error) { setMessage(String(error)); }
     finally { setLoadingLibrary(false); }
-  }, []);
+  }, [ocrEnabled]);
   useEffect(() => { void runStartupRefreshOnce(startupRefreshRef, refreshLibrary); }, [refreshLibrary]);
   useEffect(() => {
     setSavedSearches(loadSavedSearches(window.localStorage, library.root));
@@ -409,6 +426,22 @@ function App() {
     if (theme !== "system" && theme !== "light" && theme !== "dark") return;
     window.localStorage.setItem("fieldnotes-theme", theme);
     setThemePreference(theme);
+  };
+  const changeOcrEnabled = async (enabled: boolean) => {
+    setOcrBusy(true);
+    try {
+      const setting = await api<OcrSetting>("/api/settings/ocr", {
+        method: "POST", body: JSON.stringify({ enabled }),
+      });
+      setOcrAvailable(setting.available);
+      setOcrEnabled(setting.enabled);
+      window.localStorage.setItem("fieldnotes-ocr-enabled", String(setting.enabled));
+      setMessage(setting.enabled ? "Attachment indexing enabled." : enabled ? "OCR resources are unavailable." : "Attachment indexing disabled.");
+    } catch (error) {
+      setMessage(`Could not update OCR setting: ${String(error)}`);
+    } finally {
+      setOcrBusy(false);
+    }
   };
 
   const openLibrary = async () => {
@@ -656,7 +689,7 @@ function App() {
         <div className="breadcrumbs">{settingsOpen ? <strong>Settings</strong> : <><span>Library</span>{active?.path.split(/[\\/]/).slice(0, -1).filter(Boolean).map((folder) => <Fragment key={folder}><span>/</span><strong>{folder}</strong></Fragment>)}<span>/</span><strong>{title}</strong>{dirty && <i>Unsaved</i>}</>}</div>
         <div className="top-actions"><span className="save-status">{message}</span>{!settingsOpen && active && <button className="view-toggle" onClick={() => setPreview(!preview)}>{preview ? "Preview on" : "Preview off"}</button>}{!settingsOpen && <button className="save-button" disabled={!dirty || busy} onClick={() => void save()}>{busy ? "Working…" : "Save note"}<kbd>⌘S</kbd></button>}</div>
       </header>
-      {settingsOpen ? <SettingsView theme={themePreference} onThemeChange={changeTheme} libraryRoot={library.root} savedSearchCount={savedSearches.length} onOpenLibrary={() => void openLibrary()} /> : !library.open ? <section className="welcome">
+      {settingsOpen ? <SettingsView theme={themePreference} onThemeChange={changeTheme} libraryRoot={library.root} savedSearchCount={savedSearches.length} onOpenLibrary={() => void openLibrary()} ocrEnabled={ocrEnabled} ocrAvailable={ocrAvailable} ocrBusy={ocrBusy} onOcrChange={(enabled) => void changeOcrEnabled(enabled)} /> : !library.open ? <section className="welcome">
         <div className="welcome-art"><div className="sun"/><div className="horizon horizon-back"/><div className="horizon horizon-front"/><div className="signal">✳</div></div>
         <div className="welcome-copy"><span className="eyebrow">A QUIETER PLACE FOR YOUR IDEAS</span><h2>Welcome to<br/><em>your workspace.</em></h2><p>Your notes stay in a folder you control. Choose a Markdown library to begin, or create one just for this project.</p><button className="primary-button" onClick={openLibrary}>Open a library <span>↗</span></button><div className="welcome-foot"><span>LOCAL BY DESIGN</span><span>GFM + MERMAID</span></div></div>
       </section> : active ? <section className={`editor-layout ${preview ? "with-preview" : ""}`}>

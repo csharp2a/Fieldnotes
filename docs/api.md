@@ -51,7 +51,7 @@ curl --fail-with-body -X POST "$API_BASE/api/library/open" \
   --data '{"path":"/absolute/path/to/your/library"}'
 ```
 
-Use an absolute path in the native OS path format (for example, `C:\\Users\\Craig\\Notes` in JSON on Windows). Opening a library walks and indexes Markdown plus supported attachments; when OCR resources are present, new/changed images and PDFs are extracted locally. This can take time on large/cloud-synced folders.
+Use an absolute path in the native OS path format (for example, `C:\\Users\\Craig\\Notes` in JSON on Windows). Opening returns after the library and local index database are initialized; the initial Markdown scan then runs on a background worker. Attachment extraction is disabled by default and can be enabled with `POST /api/settings/ocr`. When enabled, new/changed images and PDFs are extracted locally in the background.
 
 ## Health
 
@@ -65,7 +65,11 @@ Use an absolute path in the native OS path format (for example, `C:\\Users\\Crai
 {"open":false,"root":null}
 ```
 
-`POST /api/library/open` with `{"path":"/absolute/path/to/library"}` opens a local folder and rebuilds/uses the per-user search index outside the library. When bundled OCR resources are available, it also extracts text from supported image/PDF attachments. Returns `200` with `{"open":true,"root":"/canonical/path"}`. Invalid or non-directory paths return `400`.
+`POST /api/library/open` with `{"path":"/absolute/path/to/library"}` opens a local folder and initializes its per-user, per-library search index outside the library. Initial indexing continues in the background, so a successful response does not mean the first scan is complete. Returns `200` with `{"open":true,"root":"/canonical/path"}`. Invalid or non-directory paths return `400`.
+
+## Attachment text extraction
+
+`POST /api/settings/ocr` with `{"enabled":true}` enables local indexing of supported image and PDF attachments; `{"enabled":false}` disables it. Returns `{"enabled":true,"available":true}` when enabled, or `{"enabled":false,"available":false}` if OCR resources are unavailable. The setting is off by default. Enabling schedules an index refresh in the background. Disabling waits for any in-flight refresh to finish and clears attachment-derived text before responding; original files remain unchanged.
 
 ## Notes
 
@@ -182,7 +186,7 @@ Matching is exact, case-insensitive, and ignores a leading `#`. The `tag` filter
 - `400` — malformed FTS5 syntax or invalid folder filter.
 - `500` — an unexpected index or filesystem failure.
 
-The current implementation rescans the library on search. For images (`png`, `jpg`/`jpeg`, `tif`/`tiff`, `bmp`, `webp`) and PDFs, OCR/text extraction runs when an attachment is new or its size/modification time changes. Extracted text and the FTS index are stored outside the library; attachments themselves remain byte-identical. OCR errors are skipped for that attachment, so a damaged or unsupported file does not fail the entire search. Rebuilding the local index may be slow on large or cloud-synced libraries. Search results include matching attachment paths; the desktop opens those files with the OS default viewer. OCR requires the bundled Tesseract executable, English data, and PDFium native library; without them, search remains Markdown-only.
+The current implementation rescans the library on search. Attachment extraction is opt-in. When enabled, images (`png`, `jpg`/`jpeg`, `tif`/`tiff`, `bmp`, `webp`) and PDFs are extracted when new or when size/modification time changes; extracted text is cached outside the library, so unchanged attachments are not OCRed again. PDF text layers are read directly; scanned pages use Tesseract. Attachments themselves remain byte-identical. OCR errors are skipped for that attachment, so a damaged or unsupported file does not fail the entire search. Initial indexing runs in the background after library open, but searches can wait for an active indexing pass. Search results include matching attachment paths; the desktop opens those files with the OS default viewer. OCR requires the bundled Tesseract executable, English data, and PDFium native library; without them, search remains Markdown-only.
 
 ## Versioning and security boundary
 

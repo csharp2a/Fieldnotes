@@ -4,6 +4,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.1.0-alpha.18] - 2027-01-02
+
+### Fixed
+- Prevent bundled Tesseract OCR child processes from opening Windows console windows during indexing.
+
+### Changed
+- Bump the app and crate versions to `0.1.0-alpha.18` (Windows MSI numeric version `0.1.0.18`).
+
 ## [0.1.0-alpha.17] - 2027-01-01
 
 ### Added
@@ -157,7 +165,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - No OCR, web clipping, phone web service, or broader MCP note operations yet.
 - Windows installation/runtime behavior and OneDrive multi-device synchronization still need hands-on validation.
 
-[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.17...HEAD
+[Unreleased]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.18...HEAD
+[0.1.0-alpha.18]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.17...v0.1.0-alpha.18
 [0.1.0-alpha.17]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.16...v0.1.0-alpha.17
 [0.1.0-alpha.16]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.15...v0.1.0-alpha.16
 [0.1.0-alpha.15]: https://github.com/csharp2a/Fieldnotes/compare/v0.1.0-alpha.14...v0.1.0-alpha.15

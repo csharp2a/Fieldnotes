@@ -23,7 +23,7 @@ The app uses Semantic Versioning with prerelease identifiers. Keep the same app 
 - Production crates in `crates/*/Cargo.toml`
 - Matching local-package entries in the root `Cargo.lock`
 
-Use versions such as `0.1.0-alpha.17` while alpha behavior is changing. Windows MSI requires a numeric four-part ProductVersion, so `bundle.windows.wix.version` maps this alpha to `0.1.0.17`; increase its final field for each subsequent alpha build. Keep spike snapshots independent. When cutting a version, update `CHANGELOG.md`, commit the version change, verify both platform workflows, and then tag the same commit as `v<version>`. Do not mark an alpha as stable.
+Use versions such as `0.1.0-alpha.18` while alpha behavior is changing. Windows MSI requires a numeric four-part ProductVersion, so `bundle.windows.wix.version` maps this alpha to `0.1.0.18`; increase its final field for each subsequent alpha build. Keep spike snapshots independent. When cutting a version, update `CHANGELOG.md`, commit the version change, verify both platform workflows, and then tag the same commit as `v<version>`. Do not mark an alpha as stable.
 
 The public repository is [csharp2a/Fieldnotes](https://github.com/csharp2a/Fieldnotes). The Tauri application identifier remains `com.csharp2a.markdownnotes` so existing per-user app data, saved library selection, and indexes stay in place through the product rename. Historical alpha releases and their filenames are not rewritten.
 
@@ -35,4 +35,4 @@ Local development remains supported (`pnpm tauri dev` from `apps/desktop`), but 
 
 - Craig reports the installed `0.1.0-alpha.10` Windows MSI and Phase 0 tests are validated. CI packaging alone does not establish runtime behavior; validate future MSI builds on Windows.
 - OneDrive synchronization behavior needs multi-device testing; the app does not provide sync.
-- OCR indexing is implemented on `main`; Craig accepted the installed alpha.16 Linux and Windows OCR builds, with Windows runtime sign-off explicitly limited to the checks performed. Web clipping, the LAN/phone service, and broader MCP note operations are not implemented yet.
+- OCR indexing is implemented on `main`; Craig accepted the installed alpha.16 Linux and Windows OCR builds, with Windows runtime sign-off explicitly limited to the checks performed. Alpha.18 adds a Windows no-console flag and regression probe for the reported Tesseract child-window behavior; packaged alpha.18 runtime confirmation remains with Craig. Web clipping, the LAN/phone service, and broader MCP note operations are not implemented yet.

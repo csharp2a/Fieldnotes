@@ -33,6 +33,12 @@ impl TesseractPdfiumExtractor {
 
     fn command(&self) -> Command {
         let mut command = Command::new(&self.tesseract);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
         #[cfg(target_os = "linux")]
         command.env(
             "LD_LIBRARY_PATH",
@@ -722,4 +728,51 @@ fn unique_conflict_path(path: &Path) -> Result<PathBuf, Box<dyn Error + Send + S
         "could not allocate a conflict filename",
     )
     .into())
+}
+
+#[cfg(windows)]
+#[cfg(test)]
+mod windows_console_tests {
+    use super::*;
+    use std::ffi::c_void;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetConsoleWindow() -> *mut c_void;
+    }
+
+    #[test]
+    fn tesseract_child_has_no_console_window() {
+        const CHILD_PROBE: &str = "FIELDNOTES_OCR_CONSOLE_PROBE";
+        if std::env::var_os(CHILD_PROBE).is_some() {
+            let console = unsafe { GetConsoleWindow() };
+            assert!(
+                console.is_null(),
+                "OCR child inherited or created a console window"
+            );
+            return;
+        }
+
+        let executable = std::env::current_exe().expect("test executable path");
+        let extractor = TesseractPdfiumExtractor::new(executable, PathBuf::new(), PathBuf::new());
+        let child = extractor
+            .command()
+            .args([
+                "--exact",
+                "windows_console_tests::tesseract_child_has_no_console_window",
+                "--nocapture",
+            ])
+            .env(CHILD_PROBE, "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn child console probe");
+        let output = child.wait_with_output().expect("wait for child probe");
+        assert!(
+            output.status.success(),
+            "child console probe failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }

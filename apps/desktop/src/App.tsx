@@ -6,6 +6,7 @@ import { runStartupRefreshOnce } from "./startup-refresh.mjs";
 import { loadSavedSearches, makeSavedSearch, removeSavedSearch, savedSearchesStorageKey, upsertSavedSearch, type SavedSearch } from "./saved-searches.mjs";
 import { buildNewNotePath, shouldRefreshActiveNote } from "./new-note.mjs";
 import { readPalettePreference, readThemePreference, resolveTheme, type PalettePreference, type ThemePreference } from "./theme-preference.mjs";
+import { mermaidConfig } from "./mermaid-config.mjs";
 import { clampEditorSplit, readEditorSplit } from "./editor-preferences.mjs";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
@@ -124,12 +125,12 @@ declare global {
   interface Window { __NOTES_API__: string }
 }
 
-function Mermaid({ source }: { source: string }) {
+function Mermaid({ source, theme }: { source: string; theme: "light" | "dark" }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let cancelled = false;
     import("mermaid").then(({ default: mermaid }) => {
-      mermaid.initialize({ startOnLoad: false, theme: "dark", securityLevel: "strict" });
+      mermaid.initialize(mermaidConfig(theme));
       return mermaid.render(`diagram-${crypto.randomUUID()}`, source);
     }).then(({ svg }) => {
       if (host.current && !cancelled) host.current.innerHTML = svg;
@@ -137,7 +138,7 @@ function Mermaid({ source }: { source: string }) {
       if (host.current && !cancelled) host.current.textContent = "Could not render this Mermaid diagram.";
     });
     return () => { cancelled = true; };
-  }, [source]);
+  }, [source, theme]);
   return <div className="mermaid-preview" ref={host} />;
 }
 
@@ -261,6 +262,7 @@ function App() {
   const [loadingLibrary, setLoadingLibrary] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themePreference, setThemePreference] = useState(() => readThemePreference(window.localStorage));
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() => resolveTheme(readThemePreference(window.localStorage), window.matchMedia("(prefers-color-scheme: dark)").matches));
   const [palettePreference, setPalettePreference] = useState(() => readPalettePreference(window.localStorage));
   const [editorSplit, setEditorSplit] = useState(() => readEditorSplit(window.localStorage));
   const [previewFullscreen, setPreviewFullscreen] = useState(false);
@@ -295,7 +297,11 @@ function App() {
   }, [palettePreference]);
   useEffect(() => {
     const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
-    const applyTheme = () => { document.documentElement.dataset.theme = resolveTheme(themePreference, systemTheme.matches); };
+    const applyTheme = () => {
+      const resolved = resolveTheme(themePreference, systemTheme.matches);
+      document.documentElement.dataset.theme = resolved;
+      setResolvedTheme(resolved);
+    };
     applyTheme();
     if (themePreference !== "system") return;
     systemTheme.addEventListener("change", applyTheme);
@@ -728,7 +734,7 @@ function App() {
             updateEditorSplit(((event.clientX - bounds.left) / bounds.width) * 100);
           }}
           onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} />}
-        {preview && <article className="preview-column"><div className="editor-meta"><span>LIVE PREVIEW</span><span>{previewFullscreen ? <button className="view-toggle" onClick={() => setPreviewFullscreen(false)}>Exit full-screen preview <kbd>Esc</kbd></button> : "GFM"}</span></div><div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code({ className, children, ...props }) { const language = /language-(\w+)/.exec(className ?? "")?.[1]; if (language === "mermaid") return <Mermaid source={String(children).replace(/\n$/, "")} />; return <code className={className} {...props}>{children}</code>; } }}>{withoutYamlFrontmatter(draft)}</ReactMarkdown></div></article>}
+        {preview && <article className="preview-column"><div className="editor-meta"><span>LIVE PREVIEW</span><span>{previewFullscreen ? <button className="view-toggle" onClick={() => setPreviewFullscreen(false)}>Exit full-screen preview <kbd>Esc</kbd></button> : "GFM"}</span></div><div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code({ className, children, ...props }) { const language = /language-(\w+)/.exec(className ?? "")?.[1]; if (language === "mermaid") return <Mermaid source={String(children).replace(/\n$/, "")} theme={resolvedTheme} />; return <code className={className} {...props}>{children}</code>; } }}>{withoutYamlFrontmatter(draft)}</ReactMarkdown></div></article>}
       </section> : <HomeView notes={notes} recentNotes={recentNotes} dashboardNotes={dashboardNotes} libraryRoot={library.root} onNewNote={startNewNote} onOpenLibrary={() => void openLibrary()} onOpenNote={(path) => void openNote(path)} onSearch={() => focusSearch()} />}
       {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")}>×</button></div>}
       <footer className="status-bar"><span>Fieldnotes</span><span>v{__APP_VERSION__}</span></footer>
